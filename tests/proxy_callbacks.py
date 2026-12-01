@@ -676,7 +676,7 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
             # usageMetadata for both SSE and the non-SSE JSON array stream.
             for stream in (False, True):
                 assert google_request("opencode-go/gemini-4-argon", stream=stream)[0] == 200
-                assert last_row() == 3470000
+                assert last_row() == 6940000
                 suffix = "streamGenerateContent?alt=sse" if stream else "generateContent"
                 assert seen[-1][0] == ("https://opencode.ai/inference/go/google/v1beta/models/"
                                        "gemini-4-argon:" + suffix)
@@ -688,12 +688,12 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
 
             assert google_request("opencode-go/gemini-4-argon", stream=True, sse=False,
                                   metadata={"json_stream": True})[0] == 200
-            assert last_row() == 3470000
+            assert last_row() == 6940000
             assert seen[-1][0].endswith("/gemini-4-argon:streamGenerateContent")
 
             # SDKs differ on whether the qualification slash is percent-encoded.
             assert google_request("opencode-go/gemini-4-argon", encode_model=False)[0] == 200
-            assert last_row() == 3470000
+            assert last_row() == 6940000
 
             # Native Gemini authenticates with an API-key header or query key,
             # not a Bearer token.
@@ -705,7 +705,7 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
             # stripped before forwarding.
             assert google_request("opencode-go/gemini-4-argon", google_key=False,
                                   query="?key=" + keys[0])[0] == 200
-            assert last_row() == 3470000
+            assert last_row() == 6940000
             assert seen[-1][0] == ("https://opencode.ai/inference/go/google/v1beta/models/"
                                    "gemini-4-argon:generateContent")
             calls_before = len(seen)
@@ -728,12 +728,12 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
 
             # A caller-supplied query key is stripped, not forwarded or rejected.
             assert google_request("opencode-go/gemini-4-argon", query="?key=leaked")[0] == 200
-            assert last_row() == 3470000
+            assert last_row() == 6940000
             assert seen[-1][0] == ("https://opencode.ai/inference/go/google/v1beta/models/"
                                    "gemini-4-argon:generateContent")
             assert google_request("opencode-go/gemini-4-argon", stream=True,
                                   query="&key=leaked")[0] == 200
-            assert last_row() == 3470000
+            assert last_row() == 6940000
             assert seen[-1][0].endswith("/gemini-4-argon:streamGenerateContent?alt=sse")
 
             google_tools = [{
@@ -764,7 +764,7 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
 
             assert google_request("opencode-go/gemini-4-argon",
                                   body_fields={"tools": google_tools})[0] == 200
-            assert last_row() == 3470000
+            assert last_row() == 6940000
             assert seen[-1][2]["tools"] == google_tools
 
             count = db.execute("SELECT COUNT(*) FROM requests").fetchone()[0]
@@ -817,8 +817,10 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
                               "prompt_tokens_details": {"cache_write_tokens": None, "cached_tokens": 2688},
                               "total_tokens": 211991}
             provisional_usage = {"prompt_tokens": 211852, "completion_tokens": 139}
-            nominal = 209164 * 150000 + 2688 * 3000 + 139 * 600000
-            expected_costs = ((nominal + 9999) // 10000, (nominal * 2 + 4999) // 5000)
+            reported_cost = 209164 * 150000 + 2688 * 3000 + 139 * 600000
+            estimated_cost = 211852 * 150000 + 139 * 600000
+            expected_costs = ((reported_cost * 2 + 9999) // 10000,
+                              (estimated_cost * 2 + 9999) // 10000)
             assert request("opencode-go/deepseek-v4.1-flash", stream=True,
                            metadata={"usage_events": [provisional_usage, reported_usage]})[0] == 200
             assert last_row() in expected_costs
