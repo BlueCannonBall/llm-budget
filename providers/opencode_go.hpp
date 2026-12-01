@@ -16,7 +16,7 @@ namespace providers {
         };
 
         // Rates and thresholds: https://opencode.ai/v2/docs/console/go
-        // Checked November 24, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
+        // Checked December 1, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
         // Permit all proxy protocols; Go decides which combinations it supports.
         inline static constexpr unsigned int permitted_protocols =
             PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES | PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE;
@@ -71,13 +71,13 @@ namespace providers {
             },
 
             {
-                .name = "hy4-flash-free",
+                .name = "hy4-flash",
                 .protocols = permitted_protocols,
-                .rates = {.input = 0, .cached_read = 0, .output = 0, .cached_write = 0},
+                .rates = {.input = 70'000, .cached_read = 3'000, .output = 281'000, .cached_write = 70'000},
             },
 
             {
-                .name = "step-5-preview",
+                .name = "step-5",
                 .protocols = permitted_protocols,
                 .rates = {.input = 1'000'000, .cached_read = 100'000, .output = 2'700'000, .cached_write = 1'000'000},
             },
@@ -169,7 +169,7 @@ namespace providers {
             {
                 .name = "gemini-4-argon",
                 .protocols = permitted_protocols,
-                .rates = {.input = 2'000'000, .cached_read = 100'000, .output = 10'000'000, .cached_write = 2'000'000},
+                .rates = {.input = 4'000'000, .cached_read = 200'000, .output = 20'000'000, .cached_write = 4'000'000},
             },
 
             {
@@ -245,9 +245,9 @@ namespace providers {
             {.model = "kimi-k3", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "kimi-k2.7-code", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "longcat-2.5", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
-            {.model = "step-5-preview", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
+            {.model = "step-5", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "beam-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
-            {.model = "hy4-flash-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
+            {.model = "hy4-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
             {.model = "minimax-m3.1-flash", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
             {.model = "mimo-v2.6-flash", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
             {.model = "mimo-v2.6-pro", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
