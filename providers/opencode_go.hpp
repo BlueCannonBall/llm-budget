@@ -15,8 +15,8 @@ namespace providers {
             .google_generative_language_base_url = "https://opencode.ai/inference/go/google",
         };
 
-        // Rates and thresholds: https://opencode.ai/v2/docs/console/go
-        // Checked December 1, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
+        // Rates and thresholds: https://opencode.ai/inference/go/v1/models
+        // Checked December 2, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
         // Permit all proxy protocols; Go decides which combinations it supports.
         inline static constexpr unsigned int permitted_protocols =
             PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES | PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE;
@@ -24,12 +24,6 @@ namespace providers {
         inline static constexpr Model model_catalog[] {
             {
                 .name = "iceman-contributor-free",
-                .protocols = permitted_protocols,
-                .rates = {.input = 0, .cached_read = 0, .output = 0, .cached_write = 0},
-            },
-
-            {
-                .name = "hungerg-free",
                 .protocols = permitted_protocols,
                 .rates = {.input = 0, .cached_read = 0, .output = 0, .cached_write = 0},
             },
@@ -59,12 +53,6 @@ namespace providers {
             },
 
             {
-                .name = "kimi-k2.7-code",
-                .protocols = permitted_protocols,
-                .rates = {.input = 950'000, .cached_read = 190'000, .output = 4'000'000, .cached_write = 950'000},
-            },
-
-            {
                 .name = "longcat-2.5",
                 .protocols = permitted_protocols,
                 .rates = {.input = 300'000, .cached_read = 6'000, .output = 1'200'000, .cached_write = 0},
@@ -83,7 +71,7 @@ namespace providers {
             },
 
             {
-                .name = "beam-free",
+                .name = "beam-contributor",
                 .protocols = permitted_protocols,
                 .rates = {.input = 0, .cached_read = 0, .output = 0, .cached_write = 0},
             },
@@ -238,15 +226,13 @@ namespace providers {
         // Both columns: https://opencode.ai/v2/docs/console/go
         inline static constexpr GoAllowance go_allowances[] {
             {.model = "iceman-contributor-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
-            {.model = "hungerg-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
             {.model = "glm-5.3-flash", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "glm-5.3", .go_monthly_usd = 200, .go_plus_monthly_usd = 400},
-            {.model = "kimi-k3.1-pro", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
+            {.model = "kimi-k3.1-pro", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
             {.model = "kimi-k3", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
-            {.model = "kimi-k2.7-code", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "longcat-2.5", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "step-5", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
-            {.model = "beam-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
+            {.model = "beam-contributor", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
             {.model = "hy4-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
             {.model = "minimax-m3.1-flash", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
             {.model = "mimo-v2.6-flash", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
@@ -260,7 +246,7 @@ namespace providers {
             {.model = "qwen3.7-plus", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "deepseek-v4.1-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
             {.model = "deepseek-v4-pro", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
-            {.model = "gemini-4-argon", .go_monthly_usd = 30, .go_plus_monthly_usd = 120},
+            {.model = "gemini-4-argon", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "hy4-preview", .go_monthly_usd = 30, .go_plus_monthly_usd = 120},
             {.model = "hy4", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "hy3", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
