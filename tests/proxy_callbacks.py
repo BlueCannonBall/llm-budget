@@ -529,7 +529,7 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
                                metadata={"message_usage": usage})[0] == 200
                 assert last_row() == expected
 
-            assert request("opencode-go/beam-free")[0] == 200
+            assert request("opencode-go/beam-contributor")[0] == 200
             assert last_row() == 0
             calls_before_retired_model = len(seen)
             assert request("opencode-go/space-bunny")[0] == 400
@@ -674,9 +674,10 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
             # Google Gemini protocol: model and generate method travel in the path,
             # including percent-encoded provider qualification. Usage comes from
             # usageMetadata for both SSE and the non-SSE JSON array stream.
+            gemini_cost = 13_880_000  # 20,820,000 nominal nanodollars at $10 / $15.
             for stream in (False, True):
                 assert google_request("opencode-go/gemini-4-argon", stream=stream)[0] == 200
-                assert last_row() == 6940000
+                assert last_row() == gemini_cost
                 suffix = "streamGenerateContent?alt=sse" if stream else "generateContent"
                 assert seen[-1][0] == ("https://opencode.ai/inference/go/google/v1beta/models/"
                                        "gemini-4-argon:" + suffix)
@@ -688,12 +689,12 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
 
             assert google_request("opencode-go/gemini-4-argon", stream=True, sse=False,
                                   metadata={"json_stream": True})[0] == 200
-            assert last_row() == 6940000
+            assert last_row() == gemini_cost
             assert seen[-1][0].endswith("/gemini-4-argon:streamGenerateContent")
 
             # SDKs differ on whether the qualification slash is percent-encoded.
             assert google_request("opencode-go/gemini-4-argon", encode_model=False)[0] == 200
-            assert last_row() == 6940000
+            assert last_row() == gemini_cost
 
             # Native Gemini authenticates with an API-key header or query key,
             # not a Bearer token.
@@ -705,7 +706,7 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
             # stripped before forwarding.
             assert google_request("opencode-go/gemini-4-argon", google_key=False,
                                   query="?key=" + keys[0])[0] == 200
-            assert last_row() == 6940000
+            assert last_row() == gemini_cost
             assert seen[-1][0] == ("https://opencode.ai/inference/go/google/v1beta/models/"
                                    "gemini-4-argon:generateContent")
             calls_before = len(seen)
@@ -728,12 +729,12 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
 
             # A caller-supplied query key is stripped, not forwarded or rejected.
             assert google_request("opencode-go/gemini-4-argon", query="?key=leaked")[0] == 200
-            assert last_row() == 6940000
+            assert last_row() == gemini_cost
             assert seen[-1][0] == ("https://opencode.ai/inference/go/google/v1beta/models/"
                                    "gemini-4-argon:generateContent")
             assert google_request("opencode-go/gemini-4-argon", stream=True,
                                   query="&key=leaked")[0] == 200
-            assert last_row() == 6940000
+            assert last_row() == gemini_cost
             assert seen[-1][0].endswith("/gemini-4-argon:streamGenerateContent?alt=sse")
 
             google_tools = [{
@@ -764,7 +765,7 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
 
             assert google_request("opencode-go/gemini-4-argon",
                                   body_fields={"tools": google_tools})[0] == 200
-            assert last_row() == 6940000
+            assert last_row() == gemini_cost
             assert seen[-1][2]["tools"] == google_tools
 
             count = db.execute("SELECT COUNT(*) FROM requests").fetchone()[0]
