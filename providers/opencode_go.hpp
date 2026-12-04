@@ -16,7 +16,7 @@ namespace providers {
         };
 
         // Rates and thresholds: https://opencode.ai/inference/go/v1/models
-        // Checked December 2, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
+        // Checked December 4, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
         // Permit all proxy protocols; Go decides which combinations it supports.
         inline static constexpr unsigned int permitted_protocols =
             PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES | PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE;
@@ -36,6 +36,12 @@ namespace providers {
 
             {
                 .name = "glm-5.3",
+                .protocols = permitted_protocols,
+                .rates = {.input = 1'400'000, .cached_read = 260'000, .output = 4'400'000, .cached_write = 1'400'000},
+            },
+
+            {
+                .name = "glm-5.4",
                 .protocols = permitted_protocols,
                 .rates = {.input = 1'400'000, .cached_read = 260'000, .output = 4'400'000, .cached_write = 1'400'000},
             },
@@ -80,6 +86,12 @@ namespace providers {
                 .name = "minimax-m3.1-flash",
                 .protocols = permitted_protocols,
                 .rates = {.input = 150'000, .cached_read = 15'000, .output = 600'000, .cached_write = 150'000},
+            },
+
+            {
+                .name = "minimax-m4",
+                .protocols = permitted_protocols,
+                .rates = {.input = 800'000, .cached_read = 50'000, .output = 3'100'000, .cached_write = 800'000},
             },
 
             {
@@ -173,6 +185,12 @@ namespace providers {
             },
 
             {
+                .name = "hy4-flash",
+                .protocols = permitted_protocols,
+                .rates = {.input = 70'000, .cached_read = 3'000, .output = 281'000, .cached_write = 70'000},
+            },
+
+            {
                 .name = "hy3",
                 .protocols = permitted_protocols,
                 .rates = {.input = 140'000, .cached_read = 35'000, .output = 580'000, .cached_write = 140'000},
@@ -228,6 +246,7 @@ namespace providers {
             {.model = "iceman-contributor-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
             {.model = "glm-5.3-flash", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "glm-5.3", .go_monthly_usd = 200, .go_plus_monthly_usd = 400},
+            {.model = "glm-5.4", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "kimi-k3.1-pro", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
             {.model = "kimi-k3", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "longcat-2.5", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
@@ -235,6 +254,7 @@ namespace providers {
             {.model = "beam-contributor", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
             {.model = "hy4-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
             {.model = "minimax-m3.1-flash", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
+            {.model = "minimax-m4", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "mimo-v2.6-flash", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
             {.model = "mimo-v2.6-pro", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "minimax-m3", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
@@ -249,6 +269,7 @@ namespace providers {
             {.model = "gemini-4-argon", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "hy4-preview", .go_monthly_usd = 30, .go_plus_monthly_usd = 120},
             {.model = "hy4", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
+            {.model = "hy4-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
             {.model = "hy3", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "grok-4.7", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "claude-haiku-5-5", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
