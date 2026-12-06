@@ -185,12 +185,6 @@ namespace providers {
             },
 
             {
-                .name = "hy4-flash",
-                .protocols = permitted_protocols,
-                .rates = {.input = 70'000, .cached_read = 3'000, .output = 281'000, .cached_write = 70'000},
-            },
-
-            {
                 .name = "hy3",
                 .protocols = permitted_protocols,
                 .rates = {.input = 140'000, .cached_read = 35'000, .output = 580'000, .cached_write = 140'000},
@@ -269,7 +263,6 @@ namespace providers {
             {.model = "gemini-4-argon", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "hy4-preview", .go_monthly_usd = 30, .go_plus_monthly_usd = 120},
             {.model = "hy4", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
-            {.model = "hy4-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
             {.model = "hy3", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "grok-4.7", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "claude-haiku-5-5", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
