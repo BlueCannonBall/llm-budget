@@ -5,6 +5,7 @@ only the fetch destination; parsing, streaming, routing, storage and limits use
 production code. No real provider credentials or external traffic are used.
 """
 
+from datetime import datetime, timezone
 import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -820,8 +821,11 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
             provisional_usage = {"prompt_tokens": 211852, "completion_tokens": 139}
             reported_cost = 209164 * 150000 + 2688 * 3000 + 139 * 600000
             estimated_cost = 211852 * 150000 + 139 * 600000
-            expected_costs = ((reported_cost * 2 + 9999) // 10000,
-                              (estimated_cost * 2 + 9999) // 10000)
+            # Mirror cost.hpp's weekday UTC peak rule for the doubled schedule.
+            now = datetime.now(timezone.utc)
+            factor = 2 if now.isoweekday() <= 5 and (1 <= now.hour < 4 or 6 <= now.hour < 10) else 1
+            expected_costs = ((reported_cost * factor + 9999) // 10000,
+                              (estimated_cost * factor + 9999) // 10000)
             assert request("opencode-go/deepseek-v4.1-flash", stream=True,
                            metadata={"usage_events": [provisional_usage, reported_usage]})[0] == 200
             assert last_row() in expected_costs
