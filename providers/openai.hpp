@@ -74,30 +74,6 @@ namespace providers {
             },
 
             {
-                .name = "gpt-6.2-astra",
-                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
-                .rates = {.input = 8'000'000, .cached_read = 400'000, .output = 40'000'000, .cached_write = 10'000'000},
-                .input_token_threshold = 272'000,
-                .above_threshold_rates = {.input = 16'000'000, .cached_read = 800'000, .output = 60'000'000, .cached_write = 20'000'000},
-            },
-
-            {
-                .name = "gpt-6.2-sol",
-                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
-                .rates = {.input = 2'000'000, .cached_read = 100'000, .output = 10'000'000, .cached_write = 2'500'000},
-                .input_token_threshold = 272'000,
-                .above_threshold_rates = {.input = 4'000'000, .cached_read = 200'000, .output = 15'000'000, .cached_write = 5'000'000},
-            },
-
-            {
-                .name = "gpt-6.1-terra",
-                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
-                .rates = {.input = 1'000'000, .cached_read = 50'000, .output = 5'000'000, .cached_write = 1'250'000},
-                .input_token_threshold = 272'000,
-                .above_threshold_rates = {.input = 2'000'000, .cached_read = 100'000, .output = 7'500'000, .cached_write = 2'500'000},
-            },
-
-            {
                 .name = "gpt-5.6-sol",
                 .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
                 .rates = {.input = 4'000'000, .cached_read = 400'000, .output = 20'000'000, .cached_write = 5'000'000},
