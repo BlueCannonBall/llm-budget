@@ -173,12 +173,6 @@ namespace providers {
             },
 
             {
-                .name = "hy4-preview",
-                .protocols = permitted_protocols,
-                .rates = {.input = 834'000, .cached_read = 42'000, .output = 2'501'000, .cached_write = 834'000},
-            },
-
-            {
                 .name = "hy4",
                 .protocols = permitted_protocols,
                 .rates = {.input = 834'000, .cached_read = 42'000, .output = 2'501'000, .cached_write = 834'000},
@@ -267,7 +261,6 @@ namespace providers {
             {.model = "deepseek-v4.1-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
             {.model = "deepseek-v4-pro", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "gemini-4-argon", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
-            {.model = "hy4-preview", .go_monthly_usd = 30, .go_plus_monthly_usd = 120},
             {.model = "hy4", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "hy3", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "grok-4.7", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
