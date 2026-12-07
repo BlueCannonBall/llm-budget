@@ -16,7 +16,7 @@ namespace providers {
         };
 
         // Rates and thresholds: https://opencode.ai/inference/go/v1/models
-        // Checked December 4, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
+        // Checked December 7, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
         // Permit all proxy protocols; Go decides which combinations it supports.
         inline static constexpr unsigned int permitted_protocols =
             PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES | PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE;
@@ -221,6 +221,12 @@ namespace providers {
                 .input_token_threshold = 272'000,
                 .above_threshold_rates = {.input = 400'000, .cached_read = 40'000, .output = 1'800'000, .cached_write = 500'000},
             },
+
+            {
+                .name = "subq-savant-1.4-free",
+                .protocols = permitted_protocols,
+                .rates = {.input = 0, .cached_read = 0, .output = 0, .cached_write = 0},
+            },
         };
 
         enum GoPlan {
@@ -268,6 +274,7 @@ namespace providers {
             {.model = "claude-haiku-5-5", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "gpt-6-luna", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "gpt-5.6-luna", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
+            {.model = "subq-savant-1.4-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
         };
 
         GoPlan go_plan = GO_PLAN_GO;
