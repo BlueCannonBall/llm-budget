@@ -12,7 +12,7 @@ namespace providers {
             .responses_base_url = "https://api.openai.com/v1",
         };
 
-        // Standard text-token rates, checked December 6, 2026. No tool or service-tier fees.
+        // Standard text-token rates, checked December 8, 2026. No tool or service-tier fees.
         // https://developers.openai.com/api/docs/pricing
         // Protocol support: https://developers.openai.com/api/docs/models/<model-id>
         // Models without discounted cache pricing use the ordinary input rate.
@@ -39,6 +39,14 @@ namespace providers {
                 .rates = {.input = 10'000'000, .cached_read = 1'000'000, .output = 50'000'000, .cached_write = 12'500'000},
                 .input_token_threshold = 272'000,
                 .above_threshold_rates = {.input = 20'000'000, .cached_read = 2'000'000, .output = 75'000'000, .cached_write = 25'000'000},
+            },
+
+            {
+                .name = "gpt-6-cyber",
+                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
+                .rates = {.input = 20'000'000, .cached_read = 2'000'000, .output = 100'000'000, .cached_write = 25'000'000},
+                .input_token_threshold = 272'000,
+                .above_threshold_rates = {.input = 40'000'000, .cached_read = 4'000'000, .output = 150'000'000, .cached_write = 50'000'000},
             },
 
             {
@@ -111,6 +119,18 @@ namespace providers {
                 .rates = {.input = 30'000'000, .cached_read = 30'000'000, .output = 180'000'000, .cached_write = 30'000'000},
                 .input_token_threshold = 272'000,
                 .above_threshold_rates = {.input = 60'000'000, .cached_read = 60'000'000, .output = 270'000'000, .cached_write = 60'000'000},
+            },
+
+            {
+                .name = "gpt-5.6-cyber",
+                .protocols = PROTOCOL_RESPONSES,
+                .rates = {.input = 12'500'000, .cached_read = 1'250'000, .output = 75'000'000, .cached_write = 15'625'000},
+            },
+
+            {
+                .name = "gpt-5.5-cyber-preview",
+                .protocols = PROTOCOL_RESPONSES,
+                .rates = {.input = 12'500'000, .cached_read = 1'250'000, .output = 75'000'000, .cached_write = 12'500'000},
             },
 
             {
