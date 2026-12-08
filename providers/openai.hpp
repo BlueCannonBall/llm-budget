@@ -34,11 +34,35 @@ namespace providers {
             },
 
             {
+                .name = "gpt-6.2-astra-healthcare",
+                .protocols = PROTOCOL_RESPONSES,
+                .rates = {.input = 8'000'000, .cached_read = 400'000, .output = 40'000'000, .cached_write = 10'000'000},
+                .input_token_threshold = 272'000,
+                .above_threshold_rates = {.input = 16'000'000, .cached_read = 800'000, .output = 60'000'000, .cached_write = 20'000'000},
+            },
+
+            {
+                .name = "gpt-6.2-sol-healthcare",
+                .protocols = PROTOCOL_RESPONSES,
+                .rates = {.input = 2'000'000, .cached_read = 100'000, .output = 10'000'000, .cached_write = 2'500'000},
+                .input_token_threshold = 272'000,
+                .above_threshold_rates = {.input = 4'000'000, .cached_read = 200'000, .output = 15'000'000, .cached_write = 5'000'000},
+            },
+
+            {
                 .name = "gpt-6-astra",
                 .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
                 .rates = {.input = 10'000'000, .cached_read = 1'000'000, .output = 50'000'000, .cached_write = 12'500'000},
                 .input_token_threshold = 272'000,
                 .above_threshold_rates = {.input = 20'000'000, .cached_read = 2'000'000, .output = 75'000'000, .cached_write = 25'000'000},
+            },
+
+            {
+                .name = "gpt-6-astra-healthcare",
+                .protocols = PROTOCOL_RESPONSES,
+                .rates = {.input = 10'000'000, .cached_read = 1'000'000, .output = 50'000'000, .cached_write = 10'000'000},
+                .input_token_threshold = 272'000,
+                .above_threshold_rates = {.input = 20'000'000, .cached_read = 2'000'000, .output = 75'000'000, .cached_write = 20'000'000},
             },
 
             {
@@ -55,6 +79,14 @@ namespace providers {
                 .rates = {.input = 2'000'000, .cached_read = 100'000, .output = 10'000'000, .cached_write = 2'500'000},
                 .input_token_threshold = 272'000,
                 .above_threshold_rates = {.input = 4'000'000, .cached_read = 200'000, .output = 15'000'000, .cached_write = 5'000'000},
+            },
+
+            {
+                .name = "gpt-6.1-sol-healthcare",
+                .protocols = PROTOCOL_RESPONSES,
+                .rates = {.input = 2'000'000, .cached_read = 100'000, .output = 10'000'000, .cached_write = 2'000'000},
+                .input_token_threshold = 272'000,
+                .above_threshold_rates = {.input = 4'000'000, .cached_read = 200'000, .output = 15'000'000, .cached_write = 4'000'000},
             },
 
             {
