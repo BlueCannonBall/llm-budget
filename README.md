@@ -443,6 +443,7 @@ python3 tests/proxy_limits.py ./llm-budget  # port 8787 must be free
 python3 tests/proxy_callbacks.py          # GNU linker, g++; uses built obj/*.o
 python3 tests/proxy_callbacks.py --tools-only  # focused shared tool-policy checks
 python3 tests/usage_graph.py
+python3 tests/catalog_unique.py  # catalogs only, no server
 ```
 
 These tests use temporary directories and dummy keys. None contact external providers.
