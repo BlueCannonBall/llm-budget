@@ -16,7 +16,7 @@ namespace providers {
         };
 
         // Rates and thresholds: https://opencode.ai/inference/go/v1/models
-        // Checked December 7, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
+        // Checked December 8, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
         // Permit all proxy protocols; Go decides which combinations it supports.
         inline static constexpr unsigned int permitted_protocols =
             PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES | PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE;
@@ -179,12 +179,6 @@ namespace providers {
             },
 
             {
-                .name = "hy3",
-                .protocols = permitted_protocols,
-                .rates = {.input = 140'000, .cached_read = 35'000, .output = 580'000, .cached_write = 140'000},
-            },
-
-            {
                 .name = "grok-4.7",
                 .protocols = permitted_protocols,
                 .rates = {.input = 2'000'000, .cached_read = 500'000, .output = 6'000'000, .cached_write = 2'000'000},
@@ -244,7 +238,7 @@ namespace providers {
             {.model = "kimi-k3.1-pro", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
             {.model = "kimi-k3", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "longcat-2.5", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
-            {.model = "step-5", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
+            {.model = "step-5", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "beam-contributor", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
             {.model = "hy4-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
             {.model = "minimax-m3.1-flash", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
@@ -262,7 +256,6 @@ namespace providers {
             {.model = "deepseek-v4-pro", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "gemini-4-argon", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "hy4", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
-            {.model = "hy3", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "grok-4.7", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "claude-haiku-5-5", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "gpt-6-luna", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
