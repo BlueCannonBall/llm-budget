@@ -12,7 +12,7 @@ namespace providers {
             .responses_base_url = "https://api.openai.com/v1",
         };
 
-        // Standard text-token rates, checked December 8, 2026. No tool or service-tier fees.
+        // Standard text-token rates, checked December 11, 2026. No tool or service-tier fees.
         // https://developers.openai.com/api/docs/pricing
         // Protocol support: https://developers.openai.com/api/docs/models/<model-id>
         // Models without discounted cache pricing use the ordinary input rate.
@@ -218,30 +218,6 @@ namespace providers {
             },
 
             {
-                .name = "gpt-5",
-                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
-                .rates = {.input = 1'250'000, .cached_read = 125'000, .output = 10'000'000, .cached_write = 1'250'000},
-            },
-
-            {
-                .name = "gpt-5-mini",
-                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
-                .rates = {.input = 250'000, .cached_read = 25'000, .output = 2'000'000, .cached_write = 250'000},
-            },
-
-            {
-                .name = "gpt-5-nano",
-                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
-                .rates = {.input = 50'000, .cached_read = 5'000, .output = 400'000, .cached_write = 50'000},
-            },
-
-            {
-                .name = "gpt-5-pro",
-                .protocols = PROTOCOL_RESPONSES,
-                .rates = {.input = 15'000'000, .cached_read = 15'000'000, .output = 120'000'000, .cached_write = 15'000'000},
-            },
-
-            {
                 .name = "gpt-4.1",
                 .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
                 .rates = {.input = 2'000'000, .cached_read = 500'000, .output = 8'000'000, .cached_write = 2'000'000},
@@ -263,18 +239,6 @@ namespace providers {
                 .name = "gpt-4o-mini",
                 .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
                 .rates = {.input = 150'000, .cached_read = 75'000, .output = 600'000, .cached_write = 150'000},
-            },
-
-            {
-                .name = "o3",
-                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
-                .rates = {.input = 2'000'000, .cached_read = 500'000, .output = 8'000'000, .cached_write = 2'000'000},
-            },
-
-            {
-                .name = "o3-pro",
-                .protocols = PROTOCOL_RESPONSES,
-                .rates = {.input = 20'000'000, .cached_read = 20'000'000, .output = 80'000'000, .cached_write = 20'000'000},
             },
         };
 
