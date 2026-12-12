@@ -16,7 +16,7 @@ namespace providers {
         };
 
         // Rates and thresholds: https://opencode.ai/inference/go/v1/models
-        // Checked December 9, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
+        // Checked December 12, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
         // Permit all proxy protocols; Go decides which combinations it supports.
         inline static constexpr unsigned int permitted_protocols =
             PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES | PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE;
@@ -166,6 +166,13 @@ namespace providers {
             },
 
             {
+                .name = "deepseek-v4.1-flash-fast",
+                .protocols = permitted_protocols,
+                .rates = {.input = 300'000, .cached_read = 6'000, .output = 1'200'000, .cached_write = 300'000},
+                .schedule = SCHEDULE_WEEKDAY_UTC_DOUBLED,
+            },
+
+            {
                 .name = "deepseek-v4-pro",
                 .protocols = permitted_protocols,
                 .rates = {.input = 660'000, .cached_read = 22'000, .output = 1'980'000, .cached_write = 660'000},
@@ -260,6 +267,7 @@ namespace providers {
             {.model = "qwen3.8-flash", .go_monthly_usd = 30, .go_plus_monthly_usd = 90},
             {.model = "qwen3.7-plus", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "deepseek-v4.1-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
+            {.model = "deepseek-v4.1-flash-fast", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
             {.model = "deepseek-v4-pro", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "gemini-4-argon", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "hy4", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},

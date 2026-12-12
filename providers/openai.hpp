@@ -12,11 +12,19 @@ namespace providers {
             .responses_base_url = "https://api.openai.com/v1",
         };
 
-        // Standard text-token rates, checked December 11, 2026. No tool or service-tier fees.
+        // Standard text-token rates, checked December 12, 2026. No tool or service-tier fees.
         // https://developers.openai.com/api/docs/pricing
         // Protocol support: https://developers.openai.com/api/docs/models/<model-id>
         // Models without discounted cache pricing use the ordinary input rate.
         inline static constexpr Model model_catalog[] {
+            {
+                .name = "gpt-6.3-astra",
+                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
+                .rates = {.input = 8'000'000, .cached_read = 400'000, .output = 40'000'000, .cached_write = 10'000'000},
+                .input_token_threshold = 272'000,
+                .above_threshold_rates = {.input = 16'000'000, .cached_read = 800'000, .output = 60'000'000, .cached_write = 20'000'000},
+            },
+
             {
                 .name = "gpt-6.2-astra",
                 .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
