@@ -12,7 +12,7 @@ namespace providers {
             .responses_base_url = "https://api.openai.com/v1",
         };
 
-        // Standard text-token rates, checked December 15, 2026. No tool or service-tier fees.
+        // Standard text-token rates, checked December 18, 2026. No tool or service-tier fees.
         // https://developers.openai.com/api/docs/pricing
         // Protocol support: https://developers.openai.com/api/docs/models/<model-id>
         // Models without discounted cache pricing use the ordinary input rate.
@@ -124,9 +124,9 @@ namespace providers {
             {
                 .name = "gpt-5.6-sol",
                 .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_RESPONSES,
-                .rates = {.input = 4'000'000, .cached_read = 400'000, .output = 20'000'000, .cached_write = 5'000'000},
+                .rates = {.input = 5'000'000, .cached_read = 500'000, .output = 30'000'000, .cached_write = 6'250'000},
                 .input_token_threshold = 272'000,
-                .above_threshold_rates = {.input = 8'000'000, .cached_read = 800'000, .output = 30'000'000, .cached_write = 10'000'000},
+                .above_threshold_rates = {.input = 10'000'000, .cached_read = 1'000'000, .output = 45'000'000, .cached_write = 12'500'000},
             },
 
             {

@@ -16,7 +16,7 @@ namespace providers {
         };
 
         // Rates and thresholds: https://opencode.ai/inference/go/v1/models
-        // Checked December 13, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
+        // Checked December 18, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
         // Permit all proxy protocols; Go decides which combinations it supports.
         inline static constexpr unsigned int permitted_protocols =
             PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES | PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE;
@@ -115,6 +115,12 @@ namespace providers {
             },
 
             {
+                .name = "muse-ember-1.1",
+                .protocols = permitted_protocols,
+                .rates = {.input = 70'000, .cached_read = 2'000, .output = 350'000, .cached_write = 70'000},
+            },
+
+            {
                 .name = "muse-spark-1.3-contributor",
                 .protocols = permitted_protocols,
                 .rates = {.input = 100'000, .cached_read = 2'000, .output = 200'000, .cached_write = 100'000},
@@ -124,12 +130,6 @@ namespace providers {
                 .name = "muse-spark-1.2-contributor",
                 .protocols = permitted_protocols,
                 .rates = {.input = 100'000, .cached_read = 2'000, .output = 200'000, .cached_write = 100'000},
-            },
-
-            {
-                .name = "muse-ember-1.1-free",
-                .protocols = permitted_protocols,
-                .rates = {.input = 0, .cached_read = 0, .output = 0, .cached_write = 0},
             },
 
             {
@@ -156,6 +156,13 @@ namespace providers {
                 .rates = {.input = 400'000, .cached_read = 40'000, .output = 1'600'000, .cached_write = 500'000},
                 .input_token_threshold = 256'000,
                 .above_threshold_rates = {.input = 1'200'000, .cached_read = 120'000, .output = 4'800'000, .cached_write = 1'500'000},
+            },
+
+            {
+                .name = "deepseek-v4.1-flash-fast",
+                .protocols = permitted_protocols,
+                .rates = {.input = 300'000, .cached_read = 6'000, .output = 1'200'000, .cached_write = 300'000},
+                .schedule = SCHEDULE_WEEKDAY_UTC_DOUBLED,
             },
 
             {
@@ -254,12 +261,13 @@ namespace providers {
             {.model = "minimax-m3", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "muse-spark-1.3-contributor", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
             {.model = "muse-spark-1.2-contributor", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
-            {.model = "muse-ember-1.1-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
+            {.model = "muse-ember-1.1", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "qwen3.8-max", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "qwen4-max", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "qwen3.8-flash", .go_monthly_usd = 30, .go_plus_monthly_usd = 90},
             {.model = "qwen3.7-plus", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "deepseek-v4.1-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
+            {.model = "deepseek-v4.1-flash-fast", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
             {.model = "deepseek-v4-pro", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "gemini-4-argon", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "hy4", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
