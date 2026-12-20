@@ -16,7 +16,7 @@ namespace providers {
         };
 
         // Rates and thresholds: https://opencode.ai/inference/go/v1/models
-        // Checked December 18, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
+        // Checked December 20, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
         // Permit all proxy protocols; Go decides which combinations it supports.
         inline static constexpr unsigned int permitted_protocols =
             PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES | PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE;
@@ -41,6 +41,12 @@ namespace providers {
             },
 
             {
+                .name = "glm-5.3-fast",
+                .protocols = permitted_protocols,
+                .rates = {.input = 2'800'000, .cached_read = 520'000, .output = 8'800'000, .cached_write = 2'800'000},
+            },
+
+            {
                 .name = "glm-5.4",
                 .protocols = permitted_protocols,
                 .rates = {.input = 1'400'000, .cached_read = 260'000, .output = 4'400'000, .cached_write = 1'400'000},
@@ -50,6 +56,12 @@ namespace providers {
                 .name = "kimi-k3.1-pro",
                 .protocols = permitted_protocols,
                 .rates = {.input = 2'000'000, .cached_read = 200'000, .output = 10'000'000, .cached_write = 2'000'000},
+            },
+
+            {
+                .name = "kimi-k3.1-pro-fast",
+                .protocols = permitted_protocols,
+                .rates = {.input = 4'000'000, .cached_read = 400'000, .output = 20'000'000, .cached_write = 4'000'000},
             },
 
             {
@@ -118,18 +130,6 @@ namespace providers {
                 .name = "muse-ember-1.1",
                 .protocols = permitted_protocols,
                 .rates = {.input = 70'000, .cached_read = 2'000, .output = 350'000, .cached_write = 70'000},
-            },
-
-            {
-                .name = "muse-spark-1.3-contributor",
-                .protocols = permitted_protocols,
-                .rates = {.input = 100'000, .cached_read = 2'000, .output = 200'000, .cached_write = 100'000},
-            },
-
-            {
-                .name = "muse-spark-1.2-contributor",
-                .protocols = permitted_protocols,
-                .rates = {.input = 100'000, .cached_read = 2'000, .output = 200'000, .cached_write = 100'000},
             },
 
             {
@@ -247,8 +247,10 @@ namespace providers {
             {.model = "iceman-contributor-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
             {.model = "glm-5.3-flash", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
             {.model = "glm-5.3", .go_monthly_usd = 200, .go_plus_monthly_usd = 400},
+            {.model = "glm-5.3-fast", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
             {.model = "glm-5.4", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "kimi-k3.1-pro", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
+            {.model = "kimi-k3.1-pro-fast", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
             {.model = "kimi-k3", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "longcat-2.5", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "step-5", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
@@ -259,8 +261,6 @@ namespace providers {
             {.model = "mimo-v2.6-flash", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
             {.model = "mimo-v2.6-pro", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "minimax-m3", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
-            {.model = "muse-spark-1.3-contributor", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
-            {.model = "muse-spark-1.2-contributor", .go_monthly_usd = 60, .go_plus_monthly_usd = 120},
             {.model = "muse-ember-1.1", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
             {.model = "qwen3.8-max", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "qwen4-max", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
