@@ -16,7 +16,7 @@ namespace providers {
         };
 
         // Rates and thresholds: https://opencode.ai/inference/go/v1/models
-        // Checked December 20, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
+        // Checked December 22, 2026. K means 1,000. A '-' cache-write rate uses input pricing.
         // Permit all proxy protocols; Go decides which combinations it supports.
         inline static constexpr unsigned int permitted_protocols =
             PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES | PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE;
@@ -86,6 +86,18 @@ namespace providers {
                 .name = "step-5",
                 .protocols = permitted_protocols,
                 .rates = {.input = 1'000'000, .cached_read = 100'000, .output = 2'700'000, .cached_write = 1'000'000},
+            },
+
+            {
+                .name = "jev-1.14",
+                .protocols = permitted_protocols,
+                .rates = {.input = 42'000, .cached_read = 0, .output = 0, .cached_write = 42'000},
+            },
+
+            {
+                .name = "jev-1.16",
+                .protocols = permitted_protocols,
+                .rates = {.input = 21'000, .cached_read = 0, .output = 0, .cached_write = 21'000},
             },
 
             {
@@ -216,11 +228,49 @@ namespace providers {
             },
 
             {
+                .name = "gpt-6-luna-decision",
+                .protocols = permitted_protocols,
+                .rates = {.input = 100'000, .cached_read = 10'000, .output = 0, .cached_write = 125'000},
+                .input_token_threshold = 272'000,
+                .above_threshold_rates = {.input = 200'000, .cached_read = 20'000, .output = 0, .cached_write = 250'000},
+            },
+
+            {
                 .name = "gpt-5.6-luna",
                 .protocols = permitted_protocols,
                 .rates = {.input = 200'000, .cached_read = 20'000, .output = 1'200'000, .cached_write = 250'000},
                 .input_token_threshold = 272'000,
                 .above_threshold_rates = {.input = 400'000, .cached_read = 40'000, .output = 1'800'000, .cached_write = 500'000},
+            },
+
+            {
+                .name = "gemini-decision-1",
+                .protocols = permitted_protocols,
+                .rates = {.input = 100'000, .cached_read = 0, .output = 0, .cached_write = 100'000},
+            },
+
+            {
+                .name = "gemini-decision-2",
+                .protocols = permitted_protocols,
+                .rates = {.input = 100'000, .cached_read = 0, .output = 0, .cached_write = 100'000},
+            },
+
+            {
+                .name = "gemini-embedding-2",
+                .protocols = permitted_protocols,
+                .rates = {.input = 200'000, .cached_read = 0, .output = 0, .cached_write = 200'000},
+            },
+
+            {
+                .name = "qwen3-embedding-8b",
+                .protocols = permitted_protocols,
+                .rates = {.input = 10'000, .cached_read = 0, .output = 0, .cached_write = 10'000},
+            },
+
+            {
+                .name = "text-embedding-3-small",
+                .protocols = permitted_protocols,
+                .rates = {.input = 20'000, .cached_read = 0, .output = 0, .cached_write = 20'000},
             },
 
             {
@@ -242,7 +292,7 @@ namespace providers {
         };
 
         // Separate plan allowances from token rates. Free models have no cap.
-        // Both columns: https://opencode.ai/v2/docs/console/go
+        // Both columns: https://opencode.ai/docs/console/go
         inline static constexpr GoAllowance go_allowances[] {
             {.model = "iceman-contributor-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
             {.model = "glm-5.3-flash", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
@@ -253,7 +303,9 @@ namespace providers {
             {.model = "kimi-k3.1-pro-fast", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
             {.model = "kimi-k3", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "longcat-2.5", .go_monthly_usd = 60, .go_plus_monthly_usd = 240},
-            {.model = "step-5", .go_monthly_usd = 60, .go_plus_monthly_usd = 180},
+            {.model = "step-5", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
+            {.model = "jev-1.14", .go_monthly_usd = 10, .go_plus_monthly_usd = 40},
+            {.model = "jev-1.16", .go_monthly_usd = 10, .go_plus_monthly_usd = 40},
             {.model = "beam-contributor", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
             {.model = "hy4-flash", .go_monthly_usd = 100, .go_plus_monthly_usd = 200},
             {.model = "minimax-m3.1-flash", .go_monthly_usd = 20, .go_plus_monthly_usd = 80},
@@ -274,7 +326,13 @@ namespace providers {
             {.model = "grok-4.7", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "claude-haiku-5-5", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
             {.model = "gpt-6-luna", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
+            {.model = "gpt-6-luna-decision", .go_monthly_usd = 10, .go_plus_monthly_usd = 40},
             {.model = "gpt-5.6-luna", .go_monthly_usd = 15, .go_plus_monthly_usd = 60},
+            {.model = "gemini-decision-1", .go_monthly_usd = 10, .go_plus_monthly_usd = 40},
+            {.model = "gemini-decision-2", .go_monthly_usd = 10, .go_plus_monthly_usd = 40},
+            {.model = "gemini-embedding-2", .go_monthly_usd = 10, .go_plus_monthly_usd = 40},
+            {.model = "qwen3-embedding-8b", .go_monthly_usd = 10, .go_plus_monthly_usd = 40},
+            {.model = "text-embedding-3-small", .go_monthly_usd = 10, .go_plus_monthly_usd = 40},
             {.model = "subq-savant-1.4-free", .go_monthly_usd = 0, .go_plus_monthly_usd = 0},
         };
 
