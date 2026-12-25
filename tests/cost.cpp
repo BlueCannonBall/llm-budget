@@ -138,7 +138,7 @@ int main() {
         {"totalTokenCount", 51},
     };
     check_usage(cost::from_google_usage(google_usage), 10, 25, 16);
-    check_cost("opencode-go", "gemini-4-argon", cost::from_google_usage(google_usage), off_peak, 70334);
+    check_cost("opencode-go", "gemini-4-argon", cost::from_google_usage(google_usage), off_peak, 281334);
     check_usage(cost::from_google_usage({
         {"promptTokenCount", 30}, {"toolUsePromptTokenCount", 5},
         {"cachedContentTokenCount", 10}, {"candidatesTokenCount", 16}}), 10, 25, 16);
@@ -317,14 +317,15 @@ int main() {
     // Direct pricing treats cache writes as ordinary input.
     check_cost("deepseek", "deepseek-v4-pro", {10, 25, 16, 5}, off_peak, 48400);
 
-    // Identical token prices, different included allowances: $10/$15 versus $10/$60.
-    check_cost("opencode-go", "glm-5.3", {100, 1000, 100, 0}, off_peak, 1244000);
-    check_cost("opencode-go", "glm-5.2", {100, 1000, 100, 0}, off_peak, 311000);
+    // Identical token prices, different included allowances ($15 vs $200 on Go,
+    // $60 vs $400 on Go Plus).
+    check_cost("opencode-go", "glm-5.3", {100, 1000, 100, 0}, off_peak, 93300);
+    check_cost("opencode-go", "glm-5.4", {100, 1000, 100, 0}, off_peak, 1244000);
 
     // Plus allowances are model-specific, not a uniform multiple of Go.
     auto plus_configuration = make_configuration("go-plus");
-    check_cost("opencode-go", "glm-5.3", {100, 1000, 100, 0}, off_peak, 622000, plus_configuration);
-    check_cost("opencode-go", "glm-5.2", {100, 1000, 100, 0}, off_peak, 414667, plus_configuration);
+    check_cost("opencode-go", "glm-5.3", {100, 1000, 100, 0}, off_peak, 186600, plus_configuration);
+    check_cost("opencode-go", "glm-5.4", {100, 1000, 100, 0}, off_peak, 1244000, plus_configuration);
 
     check_cost("deepseek", "deepseek-flash", {0, 35, 15, 0}, off_peak, 14250, plus_configuration);
 
@@ -392,11 +393,11 @@ int main() {
     check_cost("opencode-go", "claude-haiku-5-5", {99999, 2, 10, 2}, off_peak, 3350800, plus_configuration);
 
     // Free models cost zero; new paid models use each plan's allowance.
-    check_cost("opencode-go", "beam-free", {100, 205, 1000, 5}, off_peak, 0);
+    check_cost("opencode-go", "beam-contributor", {100, 205, 1000, 5}, off_peak, 0);
     check_cost("opencode-go", "minimax-m3.1-flash", {100, 205, 1000, 5}, off_peak, 316125);
     check_cost("opencode-go", "minimax-m3.1-flash", {100, 205, 1000, 5}, off_peak, 316125, plus_configuration);
-    check_cost("opencode-go", "kimi-k3.1-pro", {100, 205, 1000, 5}, off_peak, 6953334);
-    check_cost("opencode-go", "kimi-k3.1-pro", {100, 205, 1000, 5}, off_peak, 6953334, plus_configuration);
+    check_cost("opencode-go", "kimi-k3.1-pro", {100, 205, 1000, 5}, off_peak, 1738334);
+    check_cost("opencode-go", "kimi-k3.1-pro", {100, 205, 1000, 5}, off_peak, 3476667, plus_configuration);
     assert(!providers::resolve(configuration, "opencode-go/minimax-m3.1-flash-free"));
     assert(!providers::resolve(configuration, "opencode-go/space-bunny"));
     assert(!calculate_cost("opencode-go", "longcat-2.5-preview-free", {maximum, 0, maximum, 0}, peak));
