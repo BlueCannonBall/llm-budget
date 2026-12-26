@@ -22,19 +22,15 @@ namespace providers {
         }
 
         std::expected<uint64_t, ParseError> cost_from_usage(std::string_view, const SJSON::JSObject& usage, Protocol, std::chrono::system_clock::time_point) const override {
-            auto cost_it = usage.find("buyer_cost_micro");
-            if (cost_it == usage.end() || !cost_it->second.is_number()) {
-                return std::unexpected("missing usage.buyer_cost_micro");
+            if (auto buyer_cost_micro_it = usage.find("buyer_cost_micro"); buyer_cost_micro_it != usage.end() && buyer_cost_micro_it->second.is_number()) {
+                if (buyer_cost_micro_it->second.number() >= 0 &&
+                    std::isfinite(buyer_cost_micro_it->second.number()) &&
+                    buyer_cost_micro_it->second.number() <= 9007199254740991.0 &&
+                    std::trunc(buyer_cost_micro_it->second.number()) == buyer_cost_micro_it->second.number()) {
+                    return (uint64_t) buyer_cost_micro_it->second.number() * 1000;
+                }
             }
-
-            double microdollars = cost_it->second.number();
-            if (!std::isfinite(microdollars) || microdollars < 0 ||
-                microdollars > 9007199254740991.0 ||
-                std::trunc(microdollars) != microdollars) {
-                return std::unexpected("invalid usage.buyer_cost_micro");
-            }
-
-            return (uint64_t) microdollars * 1000;
+            return std::unexpected("invalid buyer_cost_micro");
         }
     };
 } // namespace providers
