@@ -30,21 +30,27 @@ namespace providers {
         };
     }
 
-    inline const Provider* find_provider(const ProviderSet& configured, std::string_view name) {
+    inline const Provider* resolve_provider(const ProviderSet& configured, std::string_view requested, std::string_view& model) {
+        size_t offset = 0;
+
+        size_t provider_name_delimiter_pos;
+        if ((provider_name_delimiter_pos = requested.find('/', offset)) == std::string_view::npos ||
+            provider_name_delimiter_pos == offset) {
+            return nullptr;
+        }
+        std::string_view provider_name = requested.substr(offset, provider_name_delimiter_pos - offset);
+        offset = provider_name_delimiter_pos + 1;
+
+        if (offset == requested.size()) {
+            return nullptr;
+        }
+        model = requested.substr(offset);
+
         for (const auto& provider : configured) {
-            if (provider && provider->definition().name == name) {
+            if (provider && provider->definition().name == provider_name) {
                 return provider.get();
             }
         }
         return nullptr;
-    }
-
-    inline const Provider* resolve_provider(const ProviderSet& configured, std::string_view requested, std::string_view& model) {
-        size_t slash = requested.find('/');
-        if (slash == std::string_view::npos) return nullptr;
-        std::string_view provider_name = requested.substr(0, slash);
-        model = requested.substr(slash + 1);
-        if (provider_name.empty() || model.empty()) return nullptr;
-        return find_provider(configured, provider_name);
     }
 } // namespace providers
