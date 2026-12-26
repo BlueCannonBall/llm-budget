@@ -1,11 +1,12 @@
 # LLM Budget
 
-An LLM API proxy and budget limiter for DeepSeek, OpenCode Go, and selected OpenAI
-models. It supports OpenAI Chat Completions, OpenAI Responses, Anthropic Messages,
-and Google Gemini formats, authenticates callers with per-user API keys, and rejects
-new requests when a user's five-hour or weekly dollar budget is exhausted. Direct
-API requests count estimated token cost; Go requests count an allocated share of one
-shared subscription.
+An LLM API proxy and budget limiter for DeepSeek, OpenCode Go, selected OpenAI
+models, and Surplus Intelligence. It supports OpenAI Chat Completions, OpenAI
+Responses, Anthropic Messages, and Google Gemini formats, authenticates callers
+with per-user API keys, and rejects new requests when a user's five-hour or weekly
+dollar budget is exhausted. Direct API requests count estimated token cost; Go
+requests count an allocated share of one shared subscription; Surplus Intelligence
+requests count the upstream-reported `buyer_cost_micro` charge.
 
 Budget checks happen before each upstream request. They are not hard spending
 caps: an admitted request can exceed the remaining budget, and concurrent
@@ -44,7 +45,8 @@ it from the directory that holds them:
           "api_key": "your-go-key",
           "plan": "go"
       },
-      "openai": "sk-..."
+      "openai": "sk-...",
+      "surplus-intelligence": "inf_..."
   }
   ```
 
@@ -75,9 +77,9 @@ All four routes forward JSON to the provider selected by the request's model:
 
 | Local route | User authentication | Available providers |
 | --- | --- | --- |
-| `POST /chat/completions` | `Authorization: Bearer <user API key>` | DeepSeek, all cataloged Go models, OpenAI Chat-capable models |
-| `POST /v1/messages` | `x-api-key: <user API key>` or Bearer authorization | DeepSeek, all cataloged Go models |
-| `POST /responses` | `Authorization: Bearer <user API key>` | DeepSeek, all cataloged Go models, OpenAI models |
+| `POST /chat/completions` | `Authorization: Bearer <user API key>` | DeepSeek, all cataloged Go models, OpenAI Chat-capable models, Surplus Intelligence |
+| `POST /v1/messages` | `x-api-key: <user API key>` or Bearer authorization | DeepSeek, all cataloged Go models, Surplus Intelligence |
+| `POST /responses` | `Authorization: Bearer <user API key>` | DeepSeek, all cataloged Go models, OpenAI models, Surplus Intelligence |
 | `POST /v1beta/models/{model}:generateContent` and `:streamGenerateContent` | `x-goog-api-key` or `key` query parameter | all cataloged Go models |
 
 Provider-qualified names pin routing without ambiguity:
@@ -89,6 +91,7 @@ opencode-go/minimax-m3
 opencode-go/gpt-5.6-luna
 opencode-go/gemini-4-argon
 openai/gpt-4.1-mini
+surplus-intelligence/deepseek-v4.1-flash-1017
 ```
 
 The proxy replaces the outbound `model` with the upstream model ID. On the Gemini
@@ -99,15 +102,22 @@ another provider.
 
 Each concrete provider owns its routing and pricing catalog in `providers/`, and
 those headers hold the only copy: `deepseek.hpp`, `openai.hpp`, and `opencode_go.hpp`
-define the model IDs, rates, token tiers, schedules, permitted protocols, and Go
-allowances. This README does not repeat them. The comment above each catalog records
-the published sources and the date the rows were last checked.
+define the model IDs, rates, token tiers, peak rules, and Go allowances;
+`surplus_intelligence.hpp` passes any single-segment model ID through on Chat
+Completions, Responses, and Anthropic Messages and reads upstream-reported
+`usage.buyer_cost_micro`. This README does not repeat them. The comment above each
+catalog records the published sources and the date the rows were last checked.
 
 Routing behavior that the catalogs do not express:
 
 - Every cataloged Go model is permitted through all four proxy routes. Go determines
   protocol compatibility; upstream rejections are forwarded unchanged, without
   protocol translation. Permitted routing does not guarantee upstream support.
+- Protocol compatibility is not restricted per model locally. A provider without a
+  base URL for a route gets `400` before forwarding; otherwise upstream rejections
+  are forwarded unchanged.
+- Surplus Intelligence has no static catalog; any non-empty single-segment model ID
+  is accepted on Chat Completions, Responses, and Messages and passed through.
 - The OpenAI catalog is limited to text and coding models. Audio, image generation,
   embedding, research/tool-fee, and restricted cyber models, dated snapshots, and
   moving ChatGPT aliases are intentionally excluded.
@@ -150,15 +160,15 @@ curl 'http://127.0.0.1:8787/v1beta/models/opencode-go%2Fgemini-4-argon:generateC
   history.
 - The body must be JSON. Chat Completions, Messages, and Responses require a
   `model` string in the body; Gemini takes the model from the path. Unknown models
-  and locally restricted protocol/model combinations get `400`. Go models have no
+  and routes the selected provider has no base URL for get `400`. Go models have no
   local protocol restrictions; unsupported combinations return Go's upstream error.
   Methods other than `POST` get `405`; an unrecognized Gemini path or generate
   method gets `404`.
 - Only configure keys for providers you use. A missing, empty, or non-string
   key for a selected provider gets `503` before request admission.
-- A model whose provider cannot resolve its cost multiplier gets `503` before
-  scheduling upstream work or creating a request row. A resolved zero multiplier
-  is valid and records zero cost; normal user budget admission still applies.
+- A model whose provider reports it cannot price gets `503` before scheduling
+  upstream work or creating a request row. A resolved zero multiplier is valid and
+  records zero cost; normal user budget admission still applies.
 - Caller credentials are replaced with the selected provider key from
   `keys.json`: Bearer authorization for Chat Completions and Responses, `x-api-key`
   for Messages, and `x-goog-api-key` for Gemini.
@@ -332,37 +342,37 @@ allocated Go subscription costs. These totals are not actual provider invoices.
 
 ## Cost estimation
 
-`provider_types.hpp` defines the shared `ProviderDefinition`, `Model`, and `Rates`
-records, the permitted proxy protocol flags, and the pricing schedules. Model
-records use local upstream names and named fields for rates, optional input-token
-tiers, and schedules. They contain neither registry indexes nor repeated provider
+`provider.hpp` defines `ProviderDefinition`, `Protocol`, and the `Provider`
+interface. `providers/catalog_provider.hpp` defines the shared `Model` and `Rates`
+records, token usage parsers, and exact pricing arithmetic for catalog providers.
+Model records use local upstream names and named fields for rates and optional
+input-token tiers. They contain neither registry indexes nor repeated provider
 prefixes.
 
 Each concrete provider in `providers/` owns its metadata and static model catalog.
-`DeepSeekProvider`, `OpenAIProvider`, and `OpenCodeGoProvider` inherit directly
-from the `Provider` interface in `provider.hpp`. Credentials and ordinary
-authentication are shared; configuration and request behavior specific to a
-provider live in its concrete implementation. Only `OpenCodeGoProvider` owns Go
-subscription state and the separate plan allowance table.
+`DeepSeekProvider`, `OpenAIProvider`, and `OpenCodeGoProvider` share token-rate
+pricing through `CatalogProvider` in `providers/catalog_provider.hpp/.cpp`;
+`SurplusIntelligenceProvider` reads upstream-reported cost directly and has no
+catalog. Credentials and ordinary authentication are shared in `provider.hpp/.cpp`.
+Only `OpenCodeGoProvider` owns Go subscription state, its plan allowance table, and
+its weekday UTC peak rule; `DeepSeekProvider` owns the Chinese holiday peak rule.
 
-`provider_registry.hpp` builds the provider set with `configure` and resolves names
-with `resolve`. Lookup uses provider names, not positions in a registry or an
-aligned configuration array. Known models remain resolvable when credentials are
-absent. Locally restricted protocols still get `400`; unavailable providers get
-`503`.
+`provider_registry.hpp` builds the provider set with `init` and splits
+provider-qualified names with `resolve_provider`. Lookup uses provider names, not
+positions in a registry or an aligned configuration array. Known models remain
+resolvable when credentials are absent. Providers without a base URL for a route
+return `400`; unavailable providers get `503`.
 
 Adding a model with an existing pricing scheme requires a named catalog row in its
 provider, not a new pricing function. Go models also need allowances for both Go
-and Go Plus in `providers/opencode_go.hpp`. Go catalog rows use
-`permitted_protocols` to delegate compatibility decisions to Go. Other providers
-use `PROTOCOL_*` flags for permitted routes. Use `SCHEDULE_*` constants for
-schedules.
+and Go Plus in `providers/opencode_go.hpp`.
 
-`cost.hpp` normalizes API usage and calculates token costs, applying the provider's
-resolved exact multiplier before rounding. It has no subscription plan or allowance
-logic. All routes require a resolved multiplier before dispatch. Accounting reads
-static model/provider metadata and that multiplier value; it does not retain
-configured-provider objects or make virtual calls for streamed usage events.
+`providers/catalog_provider.hpp/.cpp` normalizes API usage into token counts and
+calculates token costs from a catalog row and an explicit rational multiplier,
+rounding once to nanodollars. It has no subscription plan, allowance, or schedule
+logic; providers choose their own rate multiplier and call it. Main calls the
+provider's `cost_from_usage` for each usage object and records the returned cost;
+it does not inspect model rates or multipliers.
 
 `input_token_threshold` selects `above_threshold_rates` when the total input
 token count exceeds the threshold, including cache reads and cache writes but
@@ -376,13 +386,14 @@ up once to integer nanodollars (1,000,000,000 = $1).
 ### Direct pricing
 
 Direct providers count the calculated token cost without a subscription
-multiplier. DeepSeek uses the `SCHEDULE_DEEPSEEK_2026` peak schedule: rates double
-during 01:00–04:00 and 06:00–10:00 UTC on Beijing-time weekdays, excluding Chinese
-public holidays. Request start time selects pricing. Make-up working weekends
-remain off-peak. Only the 2026 holiday calendar is implemented; direct DeepSeek
-requests in other years cannot be priced. The calculator uses the current catalog
-rates, with no historical rate lookup or pricing-start cutoff. OpenAI rows use
-standard text-token rates, not batch, priority, tool, or other extra charges.
+multiplier. DeepSeek's peak rule rates double during 01:00–04:00 and 06:00–10:00 UTC
+on Beijing-time weekdays, excluding Chinese public holidays. Request start time
+selects pricing. Make-up working weekends remain off-peak. Only the 2026 holiday
+calendar is implemented; direct DeepSeek requests in other years cannot be priced.
+The calculator uses the current catalog rates, with no historical rate lookup or
+pricing-start cutoff. OpenAI rows use standard text-token rates, not batch,
+priority, tool, or other extra charges. Surplus Intelligence uses no local token
+rates; it records `usage.buyer_cost_micro` in integer micro-USD.
 
 ### One shared Go subscription
 
@@ -427,7 +438,7 @@ Per-provider usage parsing is documented in
   terminal event can be marked completed if the HTTP fetch succeeds.
 - Proxy-generated errors are plain text, not provider-native JSON error objects.
 - Missing usage or an unavailable pricing schedule can leave a dispatched request
-  without a recorded cost. The multiplier admission check does not eliminate these
+  without a recorded cost. The pricing availability check does not eliminate these
   separate post-dispatch accounting failures.
 - Tests cover local HTTP upstream fixtures and accounting, not live provider
   compatibility or exact billing reconciliation.
@@ -471,9 +482,9 @@ The four C++ tests are standalone `main()` programs, built with the same include
 paths as the server:
 
 ```sh
-g++ -std=c++23 -O2 -I. tests/providers.cpp SJSON/src/value.cpp Polyweb/string.cpp -o test_providers
+g++ -std=c++23 -O2 -I. tests/providers.cpp provider.cpp providers/catalog_provider.cpp SJSON/src/value.cpp Polyweb/string.cpp -o test_providers
 ./test_providers
-g++ -std=c++23 -O2 -I. tests/cost.cpp SJSON/src/value.cpp Polyweb/string.cpp -o test_cost
+g++ -std=c++23 -O2 -I. tests/cost.cpp provider.cpp providers/catalog_provider.cpp SJSON/src/value.cpp Polyweb/string.cpp -o test_cost
 ./test_cost
 g++ -std=c++23 -O2 -pthread -DSPDLOG_ACTIVE_LEVEL=SPDLOG_LEVEL_TRACE \
     -I. -ISJSON/src -Ispdlog/include tests/database.cpp database.cpp \

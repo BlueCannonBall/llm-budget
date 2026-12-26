@@ -33,6 +33,12 @@ request cost. The cost model, rate representation, and budget windows are in
   added to output alongside candidates. There is no cache-write counter, so cache
   writes are not charged. Cumulative `usageMetadata` objects in SSE events and
   JSON array elements replace the estimate as they grow.
+- Surplus Intelligence bills from upstream-reported cost in integer micro-USD
+  (converted exactly at `1,000` nanodollars per micro-USD) rather than local token
+  rates. Streaming and JSON responses read `usage.buyer_cost_micro`; a missing or
+  malformed value leaves the request cost unset and logs a warning. No cost-header
+  fallback is used; asynchronous reconciliation via `GET /v1/requests/{id}` is not
+  implemented.
 - Usage parsers ignore malformed counters independently instead of rejecting an
   entire usage object: an invalid input count does not discard valid output, or
   vice versa. Missing usage fields default to zero, and incomplete reports can
