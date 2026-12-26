@@ -40,13 +40,11 @@ namespace providers {
     }
 
     inline const Provider* resolve_provider(const ProviderSet& configured, std::string_view requested, std::string_view& model) {
-        std::string_view provider_name = "opencode-go";
-        model = requested;
-        if (size_t slash = requested.find('/'); slash != std::string_view::npos) {
-            provider_name = requested.substr(0, slash);
-            model = requested.substr(slash + 1);
-        }
-        if (model.empty()) return nullptr;
+        size_t slash = requested.find('/');
+        if (slash == std::string_view::npos) return nullptr;
+        std::string_view provider_name = requested.substr(0, slash);
+        model = requested.substr(slash + 1);
+        if (provider_name.empty() || model.empty()) return nullptr;
         return find_provider(configured, provider_name);
     }
 } // namespace providers

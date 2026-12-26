@@ -16,8 +16,7 @@ int main() {
     const auto* go = providers::resolve_provider(configured, "opencode-go/glm-5.3", model);
     assert(go && go->definition().name == "opencode-go" && model == "glm-5.3" && go->configured());
 
-    const auto* unqualified = providers::resolve_provider(configured, "glm-5.3", model);
-    assert(unqualified == go && model == "glm-5.3");
+    assert(!providers::resolve_provider(configured, "glm-5.3", model));
 
     const auto* surplus = providers::resolve_provider(configured, "surplus-intelligence/deepseek-v4.1-flash-1017", model);
     assert(surplus && surplus->definition().name == "surplus-intelligence" && model == "deepseek-v4.1-flash-1017" && surplus->configured());

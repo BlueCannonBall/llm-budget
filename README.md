@@ -77,9 +77,9 @@ opencode-go/deepseek-v4.1-flash
 surplus-intelligence/deepseek-v4.1-flash-1017
 ```
 
-An unqualified model name defaults to `opencode-go`. The model ID after the
-provider prefix is sent upstream unchanged; there is no model catalog and no
-local protocol/model restriction. Upstream rejections are forwarded unchanged.
+Models must be provider-qualified. The model ID after the provider prefix is sent
+upstream unchanged; there is no model catalog and no local protocol/model
+restriction. Upstream rejections are forwarded unchanged.
 
 Request preparation:
 
