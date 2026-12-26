@@ -282,7 +282,7 @@ int main(int argc, char** argv) {
             SPDLOG_ERROR("Invalid LLM_BUDGET_PORT: {}", port_env);
             return 1;
         }
-        port = (unsigned short) parsed_port;
+        port = parsed_port;
     }
 
     database::init();
@@ -393,7 +393,7 @@ int main(int argc, char** argv) {
                     }
 
                     if (!provider->configured()) {
-                        return make_basic_resp(503, "Provider has no API key");
+                        return make_basic_resp(503, "Provider is not configured");
                     }
 
                     req_body["model"] = model;
@@ -580,7 +580,7 @@ int main(int argc, char** argv) {
                 }
 
                 if (!provider->configured()) {
-                    return make_basic_resp(503, "Provider has no API key");
+                    return make_basic_resp(503, "Provider is not configured");
                 }
 
                 pw::Headers outbound_req_headers = {{"Content-Type", "application/json"}};
@@ -768,7 +768,7 @@ int main(int argc, char** argv) {
                 }
 
                 if (!provider->configured()) {
-                    return make_basic_resp(503, "Provider has no API key");
+                    return make_basic_resp(503, "Provider is not configured");
                 }
 
                 req_body["model"] = model;
@@ -808,8 +808,8 @@ int main(int argc, char** argv) {
                             return;
                         }
 
-                        pw::SSEParser sse_parser([&user, provider, model, request_id = *request_id, current_usage = SJSON::JSValue(SJSON::JSObject {})](pw::SSEEvent event) mutable -> bool {
-                            if (event.type != "message_start" && event.type != "message_delta") return true;
+                        pw::SSEParser sse_parser([&user, provider, model, request_id = *request_id](pw::SSEEvent event) -> bool {
+                            if (event.type != "message_delta") return true;
 
                             SJSON::JSObject message;
                             try {
@@ -820,25 +820,8 @@ int main(int argc, char** argv) {
                                 return false;
                             }
 
-                            const SJSON::JSObject* event_body = &message;
-                            if (event.type == "message_start") {
-                                current_usage.object().clear();
-                                if (auto message_it = message.find("message"); message_it != message.end() && message_it->second.is_object()) {
-                                    event_body = &message_it->second.object();
-                                } else {
-                                    return true;
-                                }
-                            }
-
-                            if (auto usage_it = event_body->find("usage"); usage_it != event_body->end() && usage_it->second.is_object()) {
-                                // Counts are cumulative: replace reported fields and
-                                // retain omitted fields, including initial input/cache counts.
-                                for (const auto& [field, value] : usage_it->second.object()) {
-                                    current_usage.object()[field] = value;
-                                }
-                                if (event.type == "message_delta") {
-                                    record_request_cost(current_usage, user, request_id, *provider, model, PROTOCOL_ANTHROPIC_MESSAGES);
-                                }
+                            if (auto usage_it = message.find("usage"); usage_it != message.end() && usage_it->second.is_object()) {
+                                record_request_cost(usage_it->second, user, request_id, *provider, model, PROTOCOL_ANTHROPIC_MESSAGES);
                             }
 
                             return true;

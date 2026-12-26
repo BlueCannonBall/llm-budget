@@ -1,5 +1,6 @@
 #include "provider_registry.hpp"
 #include <cassert>
+#include <utility>
 
 static int64_t cost_from_allowance(const providers::Provider& provider, double allowance, double cost = 0.0) {
     auto result = provider.cost_from_usage(SJSON::JSObject {
@@ -98,9 +99,15 @@ int main() {
     assert(cost_from_allowance(*go_plus, 0.000004275) == 2850);
     assert(cost_from_allowance(*go_plus, 0.00000855) == 5700);
 
-    SJSON::JSObject surplus_usage {{"buyer_cost_micro", 1250.0}};
-    auto surplus_cost = surplus->cost_from_usage(surplus_usage);
-    assert(surplus_cost && *surplus_cost == 1'250'000);
+    for (auto [buyer_cost_micro, expected] : {
+             std::pair {0.0, (int64_t) 0},
+             std::pair {1250.0, (int64_t) 1'250'000},
+             std::pair {9007199254740991.0, (int64_t) 9'007'199'254'740'991'000},
+         }) {
+        SJSON::JSObject surplus_usage {{"buyer_cost_micro", buyer_cost_micro}};
+        auto surplus_cost = surplus->cost_from_usage(surplus_usage);
+        assert(surplus_cost && *surplus_cost == expected);
+    }
 
     for (double bad : {-1.0, 1.5, 9007199254740992.0}) {
         SJSON::JSObject invalid {{"buyer_cost_micro", bad}};

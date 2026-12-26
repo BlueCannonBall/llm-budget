@@ -17,8 +17,8 @@ not estimate token prices from a local rate table.
 
 For streamed responses, usage is read from the event carrying the final usage:
 the final Chat Completions chunk (with `include_usage`), the terminal Responses
-event, the Messages `message_delta` event (merged with `message_start`), or the
-Gemini final chunk/JSON array element.
+event, the Messages `message_delta` event, or the Gemini final chunk/JSON array
+element.
 
 Request costs are rounded to integer nanodollars. A missing or malformed cost
 field leaves `cost_nanodollars` unset and logs a warning; it is never treated as
