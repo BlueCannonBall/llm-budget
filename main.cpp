@@ -12,6 +12,7 @@
 #include <spdlog/cfg/env.h>
 #include <spdlog/spdlog.h>
 #include <sstream>
+#include <stdlib.h>
 #include <string>
 
 struct HeadMessage {
@@ -273,6 +274,17 @@ int main(int argc, char** argv) {
     (void) pn::init();
     spdlog::cfg::load_env_levels();
     if (argc > 1) return run_cli(argc, argv);
+
+    unsigned short port = 8787;
+    if (const char* port_env = getenv("LLM_BUDGET_PORT")) {
+        int parsed_port = atoi(port_env);
+        if (parsed_port < 1 || parsed_port > 65535) {
+            SPDLOG_ERROR("Invalid LLM_BUDGET_PORT: {}", port_env);
+            return 1;
+        }
+        port = (unsigned short) parsed_port;
+    }
+
     database::init();
 
     providers::ProviderSet provider_set;
@@ -879,12 +891,12 @@ int main(int argc, char** argv) {
             }),
         });
 
-    if (pn::Status result = server.bind("127.0.0.1", 8787); !result) {
+    if (pn::Status result = server.bind("127.0.0.1", port); !result) {
         SPDLOG_ERROR("Bind failed: {}", result.error().message());
         return 1;
     }
 
-    SPDLOG_INFO("Listening on http://127.0.0.1:8787");
+    SPDLOG_INFO("Listening on http://127.0.0.1:{}", port);
     if (pn::Status result = server.listen(); !result) {
         SPDLOG_ERROR("Listen failed: {}", result.error().message());
         return 1;

@@ -57,8 +57,7 @@ it from the directory that holds them:
 ./llm-budget
 ```
 
-The server listens only on `127.0.0.1:8787`; its address and port are not
-configurable. Provider keys are loaded once at startup, so changes require a restart.
+The server listens only on `127.0.0.1`; `LLM_BUDGET_PORT` sets the port (default `8787`, range `1`–`65535`). The address is not configurable. Provider keys are loaded once at startup, so changes require a restart.
 
 ## Proxy
 
