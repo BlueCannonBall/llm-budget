@@ -429,7 +429,7 @@ int main(int argc, char** argv) {
                                 return;
                             }
 
-                            pw::SSEParser sse_parser([&user, provider, definition, model, now, protocol, request_id = *request_id](pw::SSEEvent event) -> bool {
+                            pw::SSEParser sse_parser([&user, provider, model, now, protocol, request_id = *request_id](pw::SSEEvent event) -> bool {
                                 auto is_terminal_response = [](std::string_view type) {
                                     return type == "response.completed" || type == "response.incomplete" || type == "response.failed";
                                 };
@@ -641,7 +641,7 @@ int main(int argc, char** argv) {
                             return;
                         }
 
-                        pw::SSEParser sse_parser([&user, provider, definition, model, now, request_id = *request_id](pw::SSEEvent event) -> bool {
+                        pw::SSEParser sse_parser([&user, provider, model, now, request_id = *request_id](pw::SSEEvent event) -> bool {
                             if (event.type != "message") return true;
 
                             SJSON::JSObject message;
@@ -817,7 +817,7 @@ int main(int argc, char** argv) {
                             return;
                         }
 
-                        pw::SSEParser sse_parser([&user, provider, definition, model, now, request_id = *request_id, current_usage = SJSON::JSValue(SJSON::JSObject {})](pw::SSEEvent event) mutable -> bool {
+                        pw::SSEParser sse_parser([&user, provider, model, now, request_id = *request_id, current_usage = SJSON::JSValue(SJSON::JSObject {})](pw::SSEEvent event) mutable -> bool {
                             if (event.type != "message_start" && event.type != "message_delta") return true;
 
                             SJSON::JSObject message;
