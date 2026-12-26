@@ -27,7 +27,7 @@ int main() {
     pw::Headers inbound_headers {{"anthropic-beta", "test-beta"}};
     pw::Headers outbound_headers;
     SJSON::JSObject body {{"stream", true}, {"service_tier", "flex"}};
-    assert(go->prepare_request(PROTOCOL_CHAT_COMPLETIONS, inbound_headers, outbound_headers, body, "alice").empty());
+    assert(go->prepare_request(PROTOCOL_CHAT_COMPLETIONS, inbound_headers, outbound_headers, body, "alice"));
     assert(outbound_headers.at("Authorization") == "Bearer test-go");
     assert(outbound_headers.at("User-Agent") == "llm-budget/1.0");
     assert(body.at("service_tier").string() == "flex");
@@ -35,7 +35,7 @@ int main() {
 
     outbound_headers.clear();
     SJSON::JSObject messages_body;
-    assert(surplus->prepare_request(PROTOCOL_ANTHROPIC_MESSAGES, inbound_headers, outbound_headers, messages_body, "alice").empty());
+    assert(surplus->prepare_request(PROTOCOL_ANTHROPIC_MESSAGES, inbound_headers, outbound_headers, messages_body, "alice"));
     assert(outbound_headers.at("x-api-key") == "test-surplus");
     assert(outbound_headers.at("anthropic-beta") == "test-beta");
 

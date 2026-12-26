@@ -52,8 +52,7 @@ namespace providers {
             return !api_key.empty();
         }
 
-        // An empty view indicates success; otherwise the view contains an error message.
-        virtual std::string_view prepare_request(Protocol protocol, const pw::Headers& inbound_headers, pw::Headers& outbound_headers, SJSON::JSObject& body, const std::string&) const;
+        virtual std::expected<void, std::string_view> prepare_request(Protocol protocol, const pw::Headers& inbound_headers, pw::Headers& outbound_headers, SJSON::JSObject& body, const std::string&) const;
 
         virtual std::expected<uint64_t, ParseError> cost_from_usage(std::string_view model, const SJSON::JSObject& usage, Protocol protocol, std::chrono::system_clock::time_point time) const = 0;
     };

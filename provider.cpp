@@ -1,7 +1,7 @@
 #include "provider.hpp"
 
 namespace providers {
-    std::string_view Provider::prepare_request(Protocol protocol, const pw::Headers& inbound_headers, pw::Headers& outbound_headers, SJSON::JSObject& body, const std::string&) const {
+    std::expected<void, std::string_view> Provider::prepare_request(Protocol protocol, const pw::Headers& inbound_headers, pw::Headers& outbound_headers, SJSON::JSObject& body, const std::string&) const {
         if (protocol == PROTOCOL_CHAT_COMPLETIONS || protocol == PROTOCOL_RESPONSES) {
             outbound_headers["Authorization"] = "Bearer " + api_key;
         } else if (protocol == PROTOCOL_ANTHROPIC_MESSAGES) {
@@ -22,7 +22,7 @@ namespace providers {
                 if (options.is_null()) {
                     options = SJSON::JSObject {};
                 } else if (!options.is_object()) {
-                    return "stream_options must be an object";
+                    return std::unexpected("stream_options must be an object");
                 }
                 options.object()["include_usage"] = true;
             }

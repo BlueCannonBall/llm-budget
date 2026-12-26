@@ -389,13 +389,13 @@ int main(int argc, char** argv) {
                     std::string model(model_name);
                     req_body["model"] = model;
 
-                    if (auto error = provider->prepare_request(protocol,
+                    if (auto result = provider->prepare_request(protocol,
                             inbound_req.headers,
                             outbound_req_headers,
                             req_body,
                             user->name);
-                        !error.empty()) {
-                        return make_basic_resp(400, std::string(error));
+                        !result) {
+                        return make_basic_resp(400, std::string(result.error()));
                     }
 
                     auto now = std::chrono::system_clock::now();
@@ -594,13 +594,13 @@ int main(int argc, char** argv) {
                     return make_basic_resp(400);
                 }
 
-                if (auto error = provider->prepare_request(PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE,
+                if (auto result = provider->prepare_request(PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE,
                         inbound_req.headers,
                         outbound_req_headers,
                         req_body,
                         user->name);
-                    !error.empty()) {
-                    return make_basic_resp(400, std::string(error));
+                    !result) {
+                    return make_basic_resp(400, std::string(result.error()));
                 }
 
                 // The method view and query parameters are request-scoped, so
@@ -778,13 +778,13 @@ int main(int argc, char** argv) {
                 std::string model(model_name);
                 req_body["model"] = model;
 
-                if (auto error = provider->prepare_request(PROTOCOL_ANTHROPIC_MESSAGES,
+                if (auto result = provider->prepare_request(PROTOCOL_ANTHROPIC_MESSAGES,
                         inbound_req.headers,
                         outbound_req_headers,
                         req_body,
                         user->name);
-                    !error.empty()) {
-                    return make_basic_resp(400, std::string(error));
+                    !result) {
+                    return make_basic_resp(400, std::string(result.error()));
                 }
 
                 auto now = std::chrono::system_clock::now();

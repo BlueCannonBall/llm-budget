@@ -100,10 +100,10 @@ namespace providers {
             return std::unexpected("missing usage.opencode.allowance");
         }
 
-        std::string_view prepare_request(Protocol protocol, const pw::Headers& inbound_headers, pw::Headers& outbound_headers, SJSON::JSObject& body, const std::string& user_name) const override {
-            if (auto error = Provider::prepare_request(protocol, inbound_headers, outbound_headers, body, user_name);
-                !error.empty()) {
-                return error;
+        std::expected<void, std::string_view> prepare_request(Protocol protocol, const pw::Headers& inbound_headers, pw::Headers& outbound_headers, SJSON::JSObject& body, const std::string& user_name) const override {
+            if (auto result = Provider::prepare_request(protocol, inbound_headers, outbound_headers, body, user_name);
+                !result) {
+                return result;
             }
 
             if (auto user_agent_it = inbound_headers.find("User-Agent"); user_agent_it != inbound_headers.end() && !user_agent_it->second.empty()) {
