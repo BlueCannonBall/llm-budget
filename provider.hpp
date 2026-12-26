@@ -28,11 +28,11 @@ namespace providers {
 
     class Provider {
     protected:
-        const ProviderDefinition* provider;
+        const ProviderDefinition* provider_definition;
         std::string api_key;
 
-        explicit Provider(const ProviderDefinition& provider):
-            provider(&provider) {}
+        explicit Provider(const ProviderDefinition& provider_definition):
+            provider_definition(&provider_definition) {}
 
         static std::string read_api_key(SJSON::JSValue&& config) {
             if (config.is_string()) {
@@ -45,7 +45,7 @@ namespace providers {
         virtual ~Provider() = default;
 
         const ProviderDefinition& definition() const {
-            return *provider;
+            return *provider_definition;
         }
 
         bool configured() const {
