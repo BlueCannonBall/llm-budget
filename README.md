@@ -6,7 +6,7 @@ Google Gemini formats (Gemini on Go only), authenticates callers with per-user A
 keys, and rejects new requests when a user's five-hour or weekly dollar budget is
 exhausted.
 
-Budget checks happen before each upstream request. They are not hard spending
+Budget checks happen before each outbound request. They are not hard spending
 caps: an admitted request can exceed the remaining budget, and concurrent
 requests or missing usage reports can cause overspending.
 
@@ -30,7 +30,7 @@ Ordinary edits covered by the existing dependency rules only need `make`.
 The server loads data and page assets from the current working directory, so run
 it from the directory that holds them:
 
-- `keys.json` — the upstream provider keys. It is gitignored and not created for
+- `keys.json` — the provider keys. It is gitignored and not created for
   you; create it before the first run.
 
   ```json
@@ -77,9 +77,8 @@ opencode-go/deepseek-v4.1-flash
 surplus-intelligence/deepseek-v4.1-flash-1017
 ```
 
-Models must be provider-qualified. The model ID after the provider prefix is sent
-upstream unchanged; there is no model catalog and no local protocol/model
-restriction. Upstream rejections are forwarded unchanged.
+Models must be provider-qualified. The model ID after the provider prefix is sent to the provider unchanged; there is no model catalog and no local protocol/model
+restriction. Inbound rejections are forwarded unchanged.
 
 Request preparation:
 
@@ -96,7 +95,7 @@ Request preparation:
 
 ## Usage accounting
 
-There is no local token-rate pricing table. Costs come from the upstream response:
+There is no local token-rate pricing table. Costs come from the inbound response:
 
 - **OpenCode Go**: `usage.opencode.allowance` (meter units; converted to the
   subscription share using the plan price and the `$60` meter scale), or

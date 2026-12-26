@@ -2,7 +2,6 @@
 #include "sqlite.hpp"
 #include <algorithm>
 #include <ctype.h>
-#include <limits>
 #include <openssl/rand.h>
 #include <openssl/sha.h>
 
@@ -93,13 +92,6 @@ namespace database {
         return std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count();
     }
 
-    static sqlite::Int64 checked_nanodollars(uint64_t amount) {
-        if (amount > (uint64_t) std::numeric_limits<sqlite::Int64>::max()) {
-            throw std::out_of_range("Nanodollars exceed SQLite's signed 64-bit range");
-        }
-        return (sqlite::Int64) amount;
-    }
-
     static pn::StringView request_state_to_string(RequestState state) {
         switch (state) {
         case REQUEST_STATE_IN_FLIGHT: return "in_flight";
@@ -135,15 +127,15 @@ namespace database {
             .id = (user_id_t) std::get<0>(row),
             .name = std::get<1>(row),
             .usage_limits = {
-                .five_hour_limit_nanodollars = (uint64_t) std::get<2>(row),
-                .weekly_limit_nanodollars = (uint64_t) std::get<3>(row),
+                .five_hour_limit_nanodollars = std::get<2>(row),
+                .weekly_limit_nanodollars = std::get<3>(row),
                 .five_hour_window_started_at = from_unix_ms(std::get<4>(row)),
                 .weekly_window_started_at = from_unix_ms(std::get<5>(row)),
             },
         };
     }
 
-    user_id_t make_user(pn::StringView name, uint64_t five_hour_limit_nanodollars, uint64_t weekly_limit_nanodollars, std::string& api_key) {
+    user_id_t make_user(pn::StringView name, int64_t five_hour_limit_nanodollars, int64_t weekly_limit_nanodollars, std::string& api_key) {
         thread_local sqlite::Statement stmt(conn, R"(
             INSERT INTO users (
                 name,
@@ -163,8 +155,8 @@ namespace database {
 
         stmt.bind(name, 1);
         stmt.bind(hash_api_key(new_api_key), 2);
-        stmt.bind(checked_nanodollars(five_hour_limit_nanodollars), 3);
-        stmt.bind(checked_nanodollars(weekly_limit_nanodollars), 4);
+        stmt.bind((sqlite::Int64) five_hour_limit_nanodollars, 3);
+        stmt.bind((sqlite::Int64) weekly_limit_nanodollars, 4);
 
         auto row = stmt.exec<sqlite::Int64>().at(0);
         api_key = std::move(new_api_key);
@@ -272,8 +264,8 @@ namespace database {
         auto rows = stmt.exec<sqlite::Int64, sqlite::Int64, std::optional<sqlite::Int64>, std::optional<sqlite::Int64>>();
         if (rows.empty()) return std::nullopt;
         return UsageLimits {
-            .five_hour_limit_nanodollars = (uint64_t) std::get<0>(rows.front()),
-            .weekly_limit_nanodollars = (uint64_t) std::get<1>(rows.front()),
+            .five_hour_limit_nanodollars = std::get<0>(rows.front()),
+            .weekly_limit_nanodollars = std::get<1>(rows.front()),
             .five_hour_window_started_at = from_unix_ms(std::get<2>(rows.front())),
             .weekly_window_started_at = from_unix_ms(std::get<3>(rows.front())),
         };
@@ -293,7 +285,7 @@ namespace database {
         auto cost_since = [id](std::chrono::system_clock::time_point start) {
             stmt.bind((sqlite::Int64) id, 1);
             stmt.bind(to_unix_ms(start), 2);
-            return (uint64_t) std::get<0>(stmt.exec<sqlite::Int64>().at(0));
+            return std::get<0>(stmt.exec<sqlite::Int64>().at(0));
         };
 
         UserUsage ret {.limits = user->usage_limits};
@@ -308,7 +300,7 @@ namespace database {
         return ret;
     }
 
-    bool set_usage_limits(user_id_t id, uint64_t five_hour_limit_nanodollars, uint64_t weekly_limit_nanodollars) {
+    bool set_usage_limits(user_id_t id, int64_t five_hour_limit_nanodollars, int64_t weekly_limit_nanodollars) {
         thread_local sqlite::Statement stmt(conn, R"(
             UPDATE users
             SET
@@ -318,8 +310,8 @@ namespace database {
             RETURNING id;
         )");
 
-        stmt.bind(checked_nanodollars(five_hour_limit_nanodollars), 1);
-        stmt.bind(checked_nanodollars(weekly_limit_nanodollars), 2);
+        stmt.bind((sqlite::Int64) five_hour_limit_nanodollars, 1);
+        stmt.bind((sqlite::Int64) weekly_limit_nanodollars, 2);
         stmt.bind((sqlite::Int64) id, 3);
 
         return !stmt.exec<sqlite::Int64>().empty();
@@ -411,8 +403,8 @@ namespace database {
             stmt.bind((sqlite::Int64) user_id, 1);
 
             auto row = stmt.exec<sqlite::Int64, sqlite::Int64>().at(0);
-            uint64_t five_hour_cost_nanodollars = (uint64_t) std::get<0>(row);
-            uint64_t weekly_cost_nanodollars = (uint64_t) std::get<1>(row);
+            int64_t five_hour_cost_nanodollars = std::get<0>(row);
+            int64_t weekly_cost_nanodollars = std::get<1>(row);
             if (weekly_cost_nanodollars >= usage_limits.weekly_limit_nanodollars &&
                 five_hour_cost_nanodollars >= usage_limits.five_hour_limit_nanodollars) {
                 return std::unexpected(BEGIN_REQUEST_ERROR_BOTH_LIMITS);
@@ -440,7 +432,7 @@ namespace database {
             )");
 
             stmt.bind((sqlite::Int64) user_id, 1);
-            stmt.bind((sqlite::Int64) to_unix_ms(time), 2);
+            stmt.bind(to_unix_ms(time), 2);
 
             auto row = stmt.exec<sqlite::Int64>().at(0);
             transaction.commit();
@@ -448,7 +440,7 @@ namespace database {
         }
     }
 
-    void update_request(request_id_t id, uint64_t cost_nanodollars) {
+    void update_request(request_id_t id, int64_t cost_nanodollars) {
         thread_local sqlite::Statement stmt(conn, R"(
             UPDATE requests
             SET
@@ -456,13 +448,13 @@ namespace database {
             WHERE id = ?;
         )");
 
-        stmt.bind(checked_nanodollars(cost_nanodollars), 1);
+        stmt.bind((sqlite::Int64) cost_nanodollars, 1);
         stmt.bind((sqlite::Int64) id, 2);
 
         stmt.exec_void();
     }
 
-    void end_request(request_id_t id, RequestState state, std::optional<uint64_t> cost_nanodollars, std::chrono::system_clock::time_point time) {
+    void end_request(request_id_t id, RequestState state, std::optional<int64_t> cost_nanodollars, std::chrono::system_clock::time_point time) {
         thread_local sqlite::Statement stmt(conn, R"(
             UPDATE requests
             SET
@@ -473,9 +465,9 @@ namespace database {
         )");
 
         stmt.bind(request_state_to_string(state), 1);
-        stmt.bind((sqlite::Int64) to_unix_ms(time), 2);
+        stmt.bind(to_unix_ms(time), 2);
         if (cost_nanodollars) {
-            stmt.bind(checked_nanodollars(*cost_nanodollars), 3);
+            stmt.bind((sqlite::Int64) *cost_nanodollars, 3);
         } else {
             stmt.bind_null(3);
         }

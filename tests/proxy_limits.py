@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory() as directory:
                 connection.close()
                 assert db.execute("SELECT COUNT(*) FROM requests").fetchone() == (1,)
 
-        # Provider selection must fail locally when its upstream key is absent.
+        # Provider selection must fail locally when its provider key is absent.
         for model in ("surplus-intelligence/test-model",):
             connection = http.client.HTTPConnection("127.0.0.1", 8787, timeout=5)
             connection.request("POST", "/chat/completions", json.dumps({"model": model, "messages": []}),

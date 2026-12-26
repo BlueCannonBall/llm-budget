@@ -93,30 +93,7 @@ int main() {
     assert(!database::get_user_by_api_key(pn::StringView(old_key)));
     assert(database::get_user_by_api_key(pn::StringView(created_key))->id == created_id);
 
-    auto above_sqlite_max = (uint64_t) std::numeric_limits<sqlite::Int64>::max() + 1;
     bool rejected = false;
-    try {
-        database::make_user("too-large", above_sqlite_max, 1, created_key);
-    } catch (const std::out_of_range&) {
-        rejected = true;
-    }
-    assert(rejected);
-    rejected = false;
-    try {
-        database::set_usage_limits(created_id, above_sqlite_max, 1);
-    } catch (const std::out_of_range&) {
-        rejected = true;
-    }
-    assert(rejected);
-    assert(database::get_user(created_id)->usage_limits.five_hour_limit_nanodollars == 500);
-    rejected = false;
-    try {
-        database::make_user("too-large", 1, above_sqlite_max, created_key);
-    } catch (const std::out_of_range&) {
-        rejected = true;
-    }
-    assert(rejected);
-    rejected = false;
     try {
         db.exec("UPDATE users SET weekly_limit_nanodollars = -1 WHERE id = 1");
     } catch (const sqlite::Error&) {
@@ -140,22 +117,6 @@ int main() {
     database::end_request(request_id, REQUEST_STATE_INTERRUPTED, std::nullopt);
     check_request(request_id, "interrupted", 8);
     database::end_request(request_id, REQUEST_STATE_COMPLETED, 0);
-    check_request(request_id, "completed", 0);
-
-    rejected = false;
-    try {
-        database::update_request(request_id, above_sqlite_max);
-    } catch (const std::out_of_range&) {
-        rejected = true;
-    }
-    assert(rejected);
-    rejected = false;
-    try {
-        database::end_request(request_id, REQUEST_STATE_COMPLETED, above_sqlite_max);
-    } catch (const std::out_of_range&) {
-        rejected = true;
-    }
-    assert(rejected);
     check_request(request_id, "completed", 0);
 
     auto unknown_request = database::begin_request(1, usage_limits).value();

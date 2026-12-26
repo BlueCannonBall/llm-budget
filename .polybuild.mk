@@ -76,7 +76,7 @@ endif
 all: llm-budget$(out_ext)
 .PHONY: all
 
-obj/cli_0$(obj_ext): ./cli.cpp .polybuild.mk cli.hpp database.hpp Polyweb/Polynet/string.hpp money.hpp
+obj/cli_0$(obj_ext): ./cli.cpp .polybuild.mk cli.hpp database.hpp Polyweb/Polynet/string.hpp
 	@printf "\033[1m[POLYBUILD]\033[0m %s\n" "Compiling $@ from $<..."
 	@mkdir -p "obj"
 	@$(cpp_compiler) $(compile_only_flag) "$<" $(cpp_compilation_flags) "$(obj_path_flag)$@"

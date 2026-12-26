@@ -1,6 +1,6 @@
 # Usage accounting
 
-Costs are recorded from fields returned by the upstream response. The proxy does
+Costs are recorded from fields returned by the inbound response. The proxy does
 not estimate token prices from a local rate table.
 
 - OpenCode Go reports `usage.opencode.allowance` on the final usage event of a

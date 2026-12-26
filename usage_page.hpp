@@ -4,12 +4,17 @@
 #include "database.hpp"
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <format>
 #include <fstream>
 #include <iomanip>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
+#include <stdint.h>
+#include <string>
 #include <string_view>
+#include <vector>
 
 inline constexpr std::string_view usage_details_marker = "<!-- usage-details -->";
 
@@ -22,9 +27,9 @@ struct UsagePageAssets {
 
 inline std::string read_usage_page_asset(const char* path) {
     std::ifstream file(path, std::ios::binary | std::ios::ate);
-    const auto size = file.tellg();
-    if (size < 0) throw std::runtime_error(std::string("Could not read ") + path);
-    std::string content((size_t) size, '\0');
+    std::streampos file_size = file.tellg();
+    if (file_size < 0) throw std::runtime_error(std::string("Could not read ") + path);
+    std::string content((size_t) file_size, '\0');
     file.seekg(0);
     if (!file.read(content.data(), content.size())) {
         throw std::runtime_error(std::string("Could not read ") + path);
@@ -48,8 +53,8 @@ inline UsagePageAssets load_usage_page_assets() {
     return assets;
 }
 
-inline pw::Response make_usage_asset_resp(pw::Request& request, std::string_view content, std::string_view content_type) {
-    if (request.method != "GET") return pw::Response::make_basic(405, {{"Allow", "GET"}});
+inline pw::Response make_usage_asset_resp(pw::Request& req, std::string_view content, std::string_view content_type) {
+    if (req.method != "GET") return pw::Response::make_basic(405, {{"Allow", "GET"}});
 
     return pw::Response(
         200,
@@ -62,13 +67,11 @@ inline pw::Response make_usage_asset_resp(pw::Request& request, std::string_view
 }
 
 inline pw::Response make_usage_page_resp(const UsagePageAssets& assets, uint16_t status_code, std::string_view details = {}) {
-    const std::string& html = assets.html;
-    size_t offset = assets.details_offset;
     std::vector<char> body;
-    body.reserve(html.size() - usage_details_marker.size() + details.size());
-    body.insert(body.end(), html.begin(), html.begin() + offset);
+    body.reserve(assets.html.size() - usage_details_marker.size() + details.size());
+    body.insert(body.end(), assets.html.begin(), assets.html.begin() + assets.details_offset);
     body.insert(body.end(), details.begin(), details.end());
-    body.insert(body.end(), html.begin() + offset + usage_details_marker.size(), html.end());
+    body.insert(body.end(), assets.html.begin() + assets.details_offset + usage_details_marker.size(), assets.html.end());
 
     return pw::Response(
         status_code,
@@ -83,7 +86,7 @@ inline pw::Response make_usage_page_resp(const UsagePageAssets& assets, uint16_t
 }
 
 inline std::string build_usage_details(const User& user, const UserUsage& usage, std::chrono::system_clock::time_point time) {
-    auto row = [time](std::string_view name, uint64_t cost, uint64_t limit, std::optional<std::chrono::system_clock::time_point> started_at, std::chrono::system_clock::duration duration) {
+    auto build_row = [time](std::string_view name, int64_t cost, int64_t limit, std::optional<std::chrono::system_clock::time_point> started_at, std::chrono::system_clock::duration duration) {
         std::ostringstream result;
         result << "<tr><th scope=\"row\">" << name << "</th><td data-label=\"Used\">";
         if (limit == 0) {
@@ -108,26 +111,26 @@ inline std::string build_usage_details(const User& user, const UserUsage& usage,
 
     std::string result = "<h2>Usage for " + pw::xml_escape(user.name) + "</h2>";
     result += "<div class=\"table-scroll\"><table><thead><tr><th>Window</th><th>Used</th><th id=\"reset-timezone\">Reset (UTC)</th></tr></thead><tbody>";
-    result += row("Five-hour", usage.five_hour_cost_nanodollars, usage.limits.five_hour_limit_nanodollars, usage.limits.five_hour_window_started_at, std::chrono::hours {5});
-    result += row("Weekly", usage.weekly_cost_nanodollars, usage.limits.weekly_limit_nanodollars, usage.limits.weekly_window_started_at, std::chrono::weeks {1});
+    result += build_row("Five-hour", usage.five_hour_cost_nanodollars, usage.limits.five_hour_limit_nanodollars, usage.limits.five_hour_window_started_at, std::chrono::hours {5});
+    result += build_row("Weekly", usage.weekly_cost_nanodollars, usage.limits.weekly_limit_nanodollars, usage.limits.weekly_window_started_at, std::chrono::weeks {1});
     result += "</tbody></table></div>";
 
     return result;
 }
 
-inline pw::Response handle_usage_request(const UsagePageAssets& assets, pw::Request& request) {
-    if (request.method == "GET") return make_usage_page_resp(assets, 200);
-    if (request.method != "POST") {
-        auto response = make_usage_page_resp(assets, 405);
-        response.headers["Allow"] = "GET, POST";
-        return response;
+inline pw::Response handle_usage_req(const UsagePageAssets& assets, pw::Request& req) {
+    if (req.method == "GET") return make_usage_page_resp(assets, 200);
+    if (req.method != "POST") {
+        auto resp = make_usage_page_resp(assets, 405);
+        resp.headers["Allow"] = "GET, POST";
+        return resp;
     }
 
-    if (auto content_type_it = request.headers.find("Content-Type"); content_type_it == request.headers.end() || !pw::string::to_lower_copy(content_type_it->second).starts_with("application/x-www-form-urlencoded")) {
+    if (auto content_type_it = req.headers.find("Content-Type"); content_type_it == req.headers.end() || !pw::string::to_lower_copy(content_type_it->second).starts_with("application/x-www-form-urlencoded")) {
         return make_usage_page_resp(assets, 400, "<p>Expected a form submission.</p>");
     }
 
-    std::string body = request.body_to_string();
+    std::string body = req.body_to_string();
     if (body.size() > 256) return make_usage_page_resp(assets, 400, "<p>Invalid form submission.</p>");
 
     pw::QueryParameters form(body);
@@ -138,8 +141,8 @@ inline pw::Response handle_usage_request(const UsagePageAssets& assets, pw::Requ
         return make_usage_page_resp(assets, 401, "<p>Invalid API key.</p>");
     }
 
-    auto time = std::chrono::system_clock::now();
-    auto usage = database::get_user_usage(user->id, time);
+    std::chrono::system_clock::time_point time = std::chrono::system_clock::now();
+    std::optional<UserUsage> usage = database::get_user_usage(user->id, time);
     if (!usage) return make_usage_page_resp(assets, 500, "<p>Could not load usage. Please try again.</p>");
 
     return make_usage_page_resp(assets, 200, build_usage_details(*user, *usage, time));

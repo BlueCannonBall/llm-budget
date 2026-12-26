@@ -25,8 +25,8 @@ struct EndMessage {};
 
 using Message = std::variant<HeadMessage, BodyMessage, EndMessage>;
 
-// Bound upstream inactivity without imposing a total streaming duration.
-const pw::ClientConfig upstream_client_config {
+// Bound outbound inactivity without imposing a total streaming duration.
+const pw::ClientConfig outbound_client_config {
     .tcp = {
         .send_timeout = std::chrono::seconds {30},
         .recv_timeout = std::chrono::seconds {120},
@@ -34,14 +34,6 @@ const pw::ClientConfig upstream_client_config {
 };
 
 // Request cost accounting.
-void log_cost(uint64_t nanodollars, const User& user, request_id_t request_id, std::string_view service, std::string_view model) {
-    std::ostringstream formatted;
-    formatted << std::fixed << std::setprecision(9)
-              << (double) nanodollars / 1'000'000'000;
-
-    SPDLOG_INFO("Estimated cost: ${} (user={} id={}, request={}, service={}, model={})", formatted.str(), user.name, user.id, request_id, service, model);
-}
-
 std::string_view protocol_name(Protocol protocol) {
     switch (protocol) {
     case PROTOCOL_CHAT_COMPLETIONS: return "chat_completions";
@@ -66,24 +58,26 @@ void log_usage_failure(std::string_view failure, const SJSON::JSValue& usage, co
 }
 
 void record_request_cost(
-    const SJSON::JSValue& raw_usage,
+    const SJSON::JSValue& usage,
     const User& user,
     request_id_t request_id,
     const providers::Provider& provider,
     std::string_view model,
-    std::chrono::system_clock::time_point time,
     Protocol protocol) {
-    auto amount = provider.cost_from_usage(model, raw_usage.object(), protocol, time);
+    auto amount = provider.cost_from_usage(usage.object());
     if (!amount) {
-        log_usage_failure("Failed to calculate cost", raw_usage, user, request_id, provider.definition().name, model, protocol, amount.error());
+        log_usage_failure("Failed to calculate cost", usage, user, request_id, provider.definition().name, model, protocol, amount.error());
         return;
     }
 
-    log_cost(*amount, user, request_id, provider.definition().name, model);
+    std::ostringstream formatted;
+    formatted << std::fixed << std::setprecision(9)
+              << (double) *amount / 1'000'000'000;
+    SPDLOG_INFO("Reported cost: ${} (user={} id={}, request={}, service={}, model={})", formatted.str(), user.name, user.id, request_id, provider.definition().name, model);
     database::update_request(request_id, *amount);
 }
 
-// HTTP responses and route error handling.
+// HTTP resp and route error handling.
 pw::Response make_basic_resp(uint16_t status_code, pw::Headers headers = {}) {
     pw::Response resp(status_code, pw::status_code_to_reason_phrase(status_code), std::move(headers));
     if (!resp.headers.count("Content-Type")) {
@@ -105,13 +99,13 @@ auto logged_route(F func) {
     return [func = std::move(func)](pw::Connection& conn, pw::RequestReceiver& req) -> pw::Response {
         try {
             pw::Response resp = func(conn, req);
-            SPDLOG_INFO("Request method={} status={} target={}", req.method, resp.status_code, req.target);
+            SPDLOG_INFO("Req method={} status={} target={}", req.method, resp.status_code, req.target);
             return resp;
         } catch (const std::exception& e) {
-            SPDLOG_ERROR("Request method={} status=500 target={} failed: {}", req.method, req.target, e.what());
+            SPDLOG_ERROR("Req method={} status=500 target={} failed: {}", req.method, req.target, e.what());
             return make_basic_resp(500);
         } catch (...) {
-            SPDLOG_ERROR("Request method={} status=500 target={} failed with a non-standard exception", req.method, req.target);
+            SPDLOG_ERROR("Req method={} status=500 target={} failed with a non-standard exception", req.method, req.target);
             return make_basic_resp(500);
         }
     };
@@ -126,7 +120,7 @@ void send_basic_resp(Channel<Message>& channel, uint16_t status_code, pw::Header
     std::string outbound_resp_body;
     outbound_resp_body = pw::status_code_to_reason_phrase(status_code);
     channel.send(BodyMessage(outbound_resp_body.begin(), outbound_resp_body.end()));
-};
+}
 
 void send_basic_resp(Channel<Message>& channel, uint16_t status_code, const std::string& what, pw::Headers headers = {}) {
     if (!headers.count("Content-Type")) {
@@ -137,7 +131,7 @@ void send_basic_resp(Channel<Message>& channel, uint16_t status_code, const std:
     std::string outbound_resp_body;
     outbound_resp_body = pw::status_code_to_reason_phrase(status_code) + ": " + what;
     channel.send(BodyMessage(outbound_resp_body.begin(), outbound_resp_body.end()));
-};
+}
 
 void send_usage_error_resp(Channel<Message>& channel, BeginRequestError error, const UsageLimits& usage_limits) {
     if (error == BEGIN_REQUEST_ERROR_USER_NOT_FOUND) {
@@ -174,13 +168,13 @@ void send_usage_error_resp(Channel<Message>& channel, BeginRequestError error, c
     }
 
     auto retry_delay = std::chrono::ceil<std::chrono::seconds>(reset_at - std::chrono::system_clock::now());
-    auto retry_after_seconds = std::max<std::int64_t>(1, retry_delay.count());
+    auto retry_after_seconds = std::max<int64_t>(1, retry_delay.count());
     auto reset_at_seconds = std::chrono::ceil<std::chrono::seconds>(reset_at);
     send_basic_resp(channel, 429, std::format("{} limit exhausted. Reset at: {}", exhausted_limits, pw::build_date(std::chrono::system_clock::to_time_t(reset_at_seconds))), {{"Retry-After", std::to_string(retry_after_seconds)}});
 }
 
-// Streaming proxy response transport and usage parsing.
-pw::Response receive_proxy_response(std::shared_ptr<Channel<Message>> channel) {
+// Streaming proxy resp transport and usage parsing.
+pw::Response recv_proxy_resp(std::shared_ptr<Channel<Message>> channel) {
     Message message = channel->recv();
     if (!std::holds_alternative<HeadMessage>(message)) {
         return make_basic_resp(500);
@@ -227,14 +221,14 @@ std::move_only_function<bool(std::vector<char>)> metered_receiver(F func, size_t
     };
 }
 
-void configure_response_receiver(
+void configure_resp_receiver(
     pw::Response& inbound_resp,
     const std::weak_ptr<Channel<Message>>& channel,
     bool& sent_head,
     pw::SSEParser& sse_parser,
     SJSON::Parse& json_parser) {
     inbound_resp.recv_cb = metered_receiver(
-        [&channel, &sent_head, &sse_parser, &json_parser, &inbound_resp, content_type = std::string()](std::vector<char> chunk) mutable -> bool {
+        [&inbound_resp, &channel, &sent_head, &sse_parser, &json_parser, content_type = std::string()](std::vector<char> chunk) mutable -> bool {
             auto channel_locked = channel.lock();
             if (!channel_locked) {
                 return false;
@@ -245,7 +239,7 @@ void configure_response_receiver(
                     content_type = pw::string::to_lower_copy(content_type_it->second);
                 }
                 if (!content_type.contains("application/json") && !content_type.contains("text/event-stream")) {
-                    SPDLOG_WARN("Upstream usage parsing skipped: unrecognized Content-Type (status={} content_type={})",
+                    SPDLOG_WARN("Inbound usage parsing skipped: unrecognized Content-Type (status={} content_type={})",
                         inbound_resp.status_code,
                         content_type.empty() ? "<missing or empty>" : content_type);
                 }
@@ -290,8 +284,8 @@ int main(int argc, char** argv) {
         }
 
         try {
-            auto json = SJSON::Parse::string(std::string(std::istreambuf_iterator<char> {keys_file}, std::istreambuf_iterator<char> {}));
-            provider_set = providers::init(std::move(json.object()));
+            SJSON::JSValue keys = SJSON::Parse::string(std::string(std::istreambuf_iterator<char> {keys_file}, std::istreambuf_iterator<char> {}));
+            provider_set = providers::init(std::move(keys.object()));
         } catch (const std::exception& e) {
             SPDLOG_ERROR("Failed to parse keys.json: {}", e.what());
             return 1;
@@ -317,22 +311,22 @@ int main(int argc, char** argv) {
 
     server.route("/usage.css",
         pw::Route {
-            logged_route([&usage_assets](pw::Connection&, pw::Request& request) {
-                return make_usage_asset_resp(request, usage_assets.css, "text/css; charset=utf-8");
+            logged_route([&usage_assets](pw::Connection&, pw::Request& req) {
+                return make_usage_asset_resp(req, usage_assets.css, "text/css; charset=utf-8");
             }),
         });
 
     server.route("/usage.js",
         pw::Route {
-            logged_route([&usage_assets](pw::Connection&, pw::Request& request) {
-                return make_usage_asset_resp(request, usage_assets.js, "text/javascript; charset=utf-8");
+            logged_route([&usage_assets](pw::Connection&, pw::Request& req) {
+                return make_usage_asset_resp(req, usage_assets.js, "text/javascript; charset=utf-8");
             }),
         });
 
     server.route("/usage",
         pw::Route {
-            logged_route([&usage_assets](pw::Connection&, pw::Request& request) {
-                return handle_usage_request(usage_assets, request);
+            logged_route([&usage_assets](pw::Connection&, pw::Request& req) {
+                return handle_usage_req(usage_assets, req);
             }),
         });
 
@@ -376,39 +370,38 @@ int main(int argc, char** argv) {
                         return make_basic_resp(400, "Invalid model specified");
                     }
 
-                    std::string_view model_name;
-                    const auto* provider = providers::resolve_provider(provider_set, provider_qualified_model, model_name);
-                    if (!provider || model_name.empty()) {
+                    std::string model;
+                    const auto* provider = providers::resolve(provider_set, provider_qualified_model, model);
+                    if (!provider || model.empty()) {
                         return make_basic_resp(400, "Invalid model specified");
                     }
 
-                    if (!provider->configured()) {
-                        return make_basic_resp(503, "Provider is not configured");
+                    if ((protocol == PROTOCOL_RESPONSES ? provider->definition().responses_base_url : provider->definition().chat_completions_base_url).empty()) {
+                        return make_basic_resp(400, protocol == PROTOCOL_RESPONSES ? "Provider does not support Responses" : "Provider does not support Chat Completions");
                     }
 
-                    std::string model(model_name);
+                    if (!provider->configured()) {
+                        return make_basic_resp(503, "Provider has no API key");
+                    }
+
                     req_body["model"] = model;
 
-                    if (auto result = provider->prepare_request(protocol,
+                    if (auto result = provider->prepare_req(protocol,
                             inbound_req.headers,
                             outbound_req_headers,
-                            req_body,
-                            user->name);
+                            req_body);
                         !result) {
                         return make_basic_resp(400, std::string(result.error()));
                     }
 
-                    auto now = std::chrono::system_clock::now();
-
                     auto channel = std::make_shared<Channel<Message>>(8000);
-                    pw::threadpool.schedule([user = std::move(*user),
+                    pw::threadpool.schedule([protocol,
+                                                user = std::move(*user),
                                                 outbound_req_headers = std::move(outbound_req_headers),
                                                 req_body = std::move(req_body),
                                                 provider,
                                                 model = std::move(model),
                                                 definition = &provider->definition(),
-                                                now,
-                                                protocol,
                                                 channel = std::weak_ptr<Channel<Message>>(channel)]() {
                         bool sent_head = false;
                         std::expected<request_id_t, BeginRequestError> request_id;
@@ -421,7 +414,7 @@ int main(int argc, char** argv) {
                         };
                         try {
                             UsageLimits usage_limits;
-                            if (!(request_id = database::begin_request(user.id, usage_limits, now))) {
+                            if (!(request_id = database::begin_request(user.id, usage_limits))) {
                                 if (auto channel_locked = channel.lock()) {
                                     send_usage_error_resp(*channel_locked, request_id.error(), usage_limits);
                                     channel_locked->send(EndMessage {});
@@ -429,13 +422,13 @@ int main(int argc, char** argv) {
                                 return;
                             }
 
-                            pw::SSEParser sse_parser([&user, provider, model, now, protocol, request_id = *request_id](pw::SSEEvent event) -> bool {
-                                auto is_terminal_response = [](std::string_view type) {
+                            pw::SSEParser sse_parser([protocol, &user, provider, model, request_id = *request_id](pw::SSEEvent event) -> bool {
+                                auto is_terminal_event = [](std::string_view type) {
                                     return type == "response.completed" || type == "response.incomplete" || type == "response.failed";
                                 };
 
                                 if (protocol == PROTOCOL_RESPONSES) {
-                                    if (event.type != "message" && !is_terminal_response(event.type)) return true;
+                                    if (event.type != "message" && !is_terminal_event(event.type)) return true;
                                 } else {
                                     if (event.type != "message") return false;
                                     if (event.data == "[DONE]") return true;
@@ -450,42 +443,42 @@ int main(int argc, char** argv) {
                                     return false;
                                 }
 
-                                const SJSON::JSObject* response = &message;
                                 if (protocol == PROTOCOL_RESPONSES) {
-                                    if (!is_terminal_response(event.type)) {
-                                        if (auto type_it = message.find("type"); type_it == message.end() || !type_it->second.is_string() || !is_terminal_response(type_it->second.string())) return true;
+                                    if (!is_terminal_event(event.type)) {
+                                        if (auto type_it = message.find("type"); type_it == message.end() || !type_it->second.is_string() || !is_terminal_event(type_it->second.string())) return true;
                                     }
 
                                     if (auto response_it = message.find("response"); response_it != message.end() && response_it->second.is_object()) {
-                                        response = &response_it->second.object();
-                                    } else {
-                                        return true;
+                                        if (auto usage_it = response_it->second.object().find("usage"); usage_it != response_it->second.object().end() && usage_it->second.is_object()) {
+                                            record_request_cost(usage_it->second, user, request_id, *provider, model, protocol);
+                                        }
                                     }
+                                    return true;
                                 }
 
-                                if (auto usage_it = response->find("usage"); usage_it != response->end() && usage_it->second.is_object()) {
-                                    record_request_cost(usage_it->second, user, request_id, *provider, model, now, protocol);
+                                if (auto usage_it = message.find("usage"); usage_it != message.end() && usage_it->second.is_object()) {
+                                    record_request_cost(usage_it->second, user, request_id, *provider, model, protocol);
                                 }
 
                                 return true;
                             });
 
                             SJSON::Parse json_parser;
-                            json_parser.listen("usage", [&user, provider, definition, model, now, protocol, request_id = *request_id](const SJSON::JSValue& usage) {
+                            json_parser.listen("usage", [protocol, &user, provider, model, definition, request_id = *request_id](const SJSON::JSValue& usage) {
                                 if (!usage.is_object()) {
                                     log_usage_failure("Failed to parse usage", usage, user, request_id, definition->name, model, protocol, "expected_object");
                                     return;
                                 }
-                                record_request_cost(usage, user, request_id, *provider, model, now, protocol);
+                                record_request_cost(usage, user, request_id, *provider, model, protocol);
                             });
 
                             pw::Response inbound_resp;
-                            configure_response_receiver(inbound_resp, channel, sent_head, sse_parser, json_parser);
-                            std::string upstream_url = protocol == PROTOCOL_RESPONSES
+                            configure_resp_receiver(inbound_resp, channel, sent_head, sse_parser, json_parser);
+                            std::string outbound_url = protocol == PROTOCOL_RESPONSES
                                                            ? std::string(definition->responses_base_url) + "/responses"
                                                            : std::string(definition->chat_completions_base_url) + "/chat/completions";
-                            if (pn::Status result = pw::fetch("POST", upstream_url, inbound_resp, SJSON::JSValue(req_body).to_string(), outbound_req_headers, upstream_client_config); !result) {
-                                SPDLOG_ERROR("Upstream request failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
+                            if (pn::Status result = pw::fetch("POST", outbound_url, inbound_resp, SJSON::JSValue(req_body).to_string(), outbound_req_headers, outbound_client_config); !result) {
+                                SPDLOG_ERROR("Outbound req failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
                                     result.error().message(),
                                     user.name,
                                     user.id,
@@ -509,16 +502,16 @@ int main(int argc, char** argv) {
                             }
                             database::end_request(*request_id, REQUEST_STATE_COMPLETED);
                         } catch (const std::exception& e) {
-                            SPDLOG_ERROR("Proxy request failed: {}", e.what());
+                            SPDLOG_ERROR("Proxy req failed: {}", e.what());
                             handle_failure();
                         } catch (...) {
-                            SPDLOG_ERROR("Proxy request failed with a non-standard exception");
+                            SPDLOG_ERROR("Proxy req failed with a non-standard exception");
                             handle_failure();
                         }
                     },
                         true);
 
-                    return receive_proxy_response(std::move(channel));
+                    return recv_proxy_resp(std::move(channel));
                 }),
             });
     }
@@ -550,38 +543,33 @@ int main(int argc, char** argv) {
 
                 // The model and generate method travel in the decoded path, as in
                 // the Google API. The remaining query parameters stay separate.
-                constexpr std::string_view models_prefix = "/v1beta/models/";
+                static constexpr std::string_view models_prefix = "/v1beta/models/";
                 std::string_view model_and_method = inbound_req.target;
-                if (!model_and_method.starts_with(models_prefix)) {
-                    return make_basic_resp(404);
-                }
                 model_and_method.remove_prefix(models_prefix.size());
-                size_t method_separator = model_and_method.rfind(':');
-                if (method_separator == std::string_view::npos || method_separator == 0) {
+                size_t method_separator_pos = model_and_method.rfind(':');
+                if (method_separator_pos == std::string_view::npos || method_separator_pos == 0) {
                     return make_basic_resp(404);
                 }
 
-                std::string_view method = model_and_method.substr(method_separator + 1);
+                std::string_view method = model_and_method.substr(method_separator_pos + 1);
                 if (method != "generateContent" && method != "streamGenerateContent") {
                     return make_basic_resp(404);
                 }
 
-                std::string_view provider_qualified_model = model_and_method.substr(0, method_separator);
-                std::string_view model_name;
-                const auto* provider = providers::resolve_provider(provider_set, provider_qualified_model, model_name);
-                if (!provider || model_name.empty()) {
+                std::string_view provider_qualified_model = model_and_method.substr(0, method_separator_pos);
+                std::string model;
+                const auto* provider = providers::resolve(provider_set, provider_qualified_model, model);
+                if (!provider || model.empty()) {
                     return make_basic_resp(400, "Invalid model specified");
                 }
 
-                if (!provider->configured()) {
-                    return make_basic_resp(503, "Provider is not configured");
-                }
-
                 if (provider->definition().google_generative_language_base_url.empty()) {
-                    return make_basic_resp(400, "Model does not support Google Gemini");
+                    return make_basic_resp(400, "Provider does not support Google Gemini");
                 }
 
-                std::string model(model_name);
+                if (!provider->configured()) {
+                    return make_basic_resp(503, "Provider has no API key");
+                }
 
                 pw::Headers outbound_req_headers = {{"Content-Type", "application/json"}};
 
@@ -594,33 +582,29 @@ int main(int argc, char** argv) {
                     return make_basic_resp(400);
                 }
 
-                if (auto result = provider->prepare_request(PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE,
+                if (auto result = provider->prepare_req(PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE,
                         inbound_req.headers,
                         outbound_req_headers,
-                        req_body,
-                        user->name);
+                        req_body);
                     !result) {
                     return make_basic_resp(400, std::string(result.error()));
                 }
 
-                // The method view and query parameters are request-scoped, so
+                // The method view and query parameters are req-scoped, so
                 // build the complete URL before handing the rest to the worker.
-                std::string upstream_url = std::string(provider->definition().google_generative_language_base_url) + "/v1beta/models/" + model + ":" + std::string(method);
+                std::string outbound_url = std::string(provider->definition().google_generative_language_base_url) + "/v1beta/models/" + model + ":" + std::string(method);
                 if (!inbound_req.query_parameters->empty()) {
-                    upstream_url += "?" + inbound_req.query_parameters.build();
+                    outbound_url += "?" + inbound_req.query_parameters.build();
                 }
-
-                auto now = std::chrono::system_clock::now();
 
                 auto channel = std::make_shared<Channel<Message>>(8000);
                 pw::threadpool.schedule([user = std::move(*user),
-                                            outbound_req_headers = std::move(outbound_req_headers),
-                                            req_body = std::move(req_body),
                                             provider,
                                             model = std::move(model),
                                             definition = &provider->definition(),
-                                            now,
-                                            upstream_url = std::move(upstream_url),
+                                            outbound_req_headers = std::move(outbound_req_headers),
+                                            req_body = std::move(req_body),
+                                            outbound_url = std::move(outbound_url),
                                             channel = std::weak_ptr<Channel<Message>>(channel)]() {
                     bool sent_head = false;
                     std::expected<request_id_t, BeginRequestError> request_id;
@@ -633,7 +617,7 @@ int main(int argc, char** argv) {
                     };
                     try {
                         UsageLimits usage_limits;
-                        if (!(request_id = database::begin_request(user.id, usage_limits, now))) {
+                        if (!(request_id = database::begin_request(user.id, usage_limits))) {
                             if (auto channel_locked = channel.lock()) {
                                 send_usage_error_resp(*channel_locked, request_id.error(), usage_limits);
                                 channel_locked->send(EndMessage {});
@@ -641,7 +625,7 @@ int main(int argc, char** argv) {
                             return;
                         }
 
-                        pw::SSEParser sse_parser([&user, provider, model, now, request_id = *request_id](pw::SSEEvent event) -> bool {
+                        pw::SSEParser sse_parser([&user, provider, model, request_id = *request_id](pw::SSEEvent event) -> bool {
                             if (event.type != "message") return true;
 
                             SJSON::JSObject message;
@@ -654,33 +638,33 @@ int main(int argc, char** argv) {
                             }
 
                             if (auto usage_it = message.find("usageMetadata"); usage_it != message.end() && usage_it->second.is_object()) {
-                                record_request_cost(usage_it->second, user, request_id, *provider, model, now, PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE);
+                                record_request_cost(usage_it->second, user, request_id, *provider, model, PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE);
                             }
 
                             return true;
                         });
 
                         SJSON::Parse json_parser;
-                        json_parser.listen("usageMetadata", [&user, provider, definition, model, now, request_id = *request_id](const SJSON::JSValue& usage) {
+                        json_parser.listen("usageMetadata", [&user, provider, model, definition, request_id = *request_id](const SJSON::JSValue& usage) {
                             if (!usage.is_object()) {
                                 log_usage_failure("Failed to parse usage", usage, user, request_id, definition->name, model, PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE, "expected_object");
                                 return;
                             }
-                            record_request_cost(usage, user, request_id, *provider, model, now, PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE);
+                            record_request_cost(usage, user, request_id, *provider, model, PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE);
                         });
                         // Without alt=sse, streamGenerateContent returns a JSON array.
-                        json_parser.listen("[].usageMetadata", [&user, provider, definition, model, now, request_id = *request_id](const SJSON::JSValue& usage) {
+                        json_parser.listen("[].usageMetadata", [&user, provider, model, definition, request_id = *request_id](const SJSON::JSValue& usage) {
                             if (!usage.is_object()) {
                                 log_usage_failure("Failed to parse usage", usage, user, request_id, definition->name, model, PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE, "expected_object");
                                 return;
                             }
-                            record_request_cost(usage, user, request_id, *provider, model, now, PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE);
+                            record_request_cost(usage, user, request_id, *provider, model, PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE);
                         });
 
                         pw::Response inbound_resp;
-                        configure_response_receiver(inbound_resp, channel, sent_head, sse_parser, json_parser);
-                        if (pn::Status result = pw::fetch("POST", upstream_url, inbound_resp, SJSON::JSValue(req_body).to_string(), outbound_req_headers, upstream_client_config); !result) {
-                            SPDLOG_ERROR("Upstream request failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
+                        configure_resp_receiver(inbound_resp, channel, sent_head, sse_parser, json_parser);
+                        if (pn::Status result = pw::fetch("POST", outbound_url, inbound_resp, SJSON::JSValue(req_body).to_string(), outbound_req_headers, outbound_client_config); !result) {
+                            SPDLOG_ERROR("Outbound req failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
                                 result.error().message(),
                                 user.name,
                                 user.id,
@@ -704,16 +688,16 @@ int main(int argc, char** argv) {
                         }
                         database::end_request(*request_id, REQUEST_STATE_COMPLETED);
                     } catch (const std::exception& e) {
-                        SPDLOG_ERROR("Proxy request failed: {}", e.what());
+                        SPDLOG_ERROR("Proxy req failed: {}", e.what());
                         handle_failure();
                     } catch (...) {
-                        SPDLOG_ERROR("Proxy request failed with a non-standard exception");
+                        SPDLOG_ERROR("Proxy req failed with a non-standard exception");
                         handle_failure();
                     }
                 },
                     true);
 
-                return receive_proxy_response(std::move(channel));
+                return recv_proxy_resp(std::move(channel));
             }),
             true,
         });
@@ -761,33 +745,29 @@ int main(int argc, char** argv) {
                     return make_basic_resp(400, "Invalid model specified");
                 }
 
-                std::string_view model_name;
-                const auto* provider = providers::resolve_provider(provider_set, provider_qualified_model, model_name);
-                if (!provider || model_name.empty()) {
+                std::string model;
+                const auto* provider = providers::resolve(provider_set, provider_qualified_model, model);
+                if (!provider || model.empty()) {
                     return make_basic_resp(400, "Invalid model specified");
                 }
 
                 if (provider->definition().anthropic_messages_base_url.empty()) {
-                    return make_basic_resp(400, "Model does not support Anthropic Messages");
+                    return make_basic_resp(400, "Provider does not support Anthropic Messages");
                 }
 
                 if (!provider->configured()) {
-                    return make_basic_resp(503, "Provider is not configured");
+                    return make_basic_resp(503, "Provider has no API key");
                 }
 
-                std::string model(model_name);
                 req_body["model"] = model;
 
-                if (auto result = provider->prepare_request(PROTOCOL_ANTHROPIC_MESSAGES,
+                if (auto result = provider->prepare_req(PROTOCOL_ANTHROPIC_MESSAGES,
                         inbound_req.headers,
                         outbound_req_headers,
-                        req_body,
-                        user->name);
+                        req_body);
                     !result) {
                     return make_basic_resp(400, std::string(result.error()));
                 }
-
-                auto now = std::chrono::system_clock::now();
 
                 auto channel = std::make_shared<Channel<Message>>(8000);
                 pw::threadpool.schedule([user = std::move(*user),
@@ -796,7 +776,6 @@ int main(int argc, char** argv) {
                                             provider,
                                             model = std::move(model),
                                             definition = &provider->definition(),
-                                            now,
                                             channel = std::weak_ptr<Channel<Message>>(channel)]() {
                     bool sent_head = false;
                     std::expected<request_id_t, BeginRequestError> request_id;
@@ -809,7 +788,7 @@ int main(int argc, char** argv) {
                     };
                     try {
                         UsageLimits usage_limits;
-                        if (!(request_id = database::begin_request(user.id, usage_limits, now))) {
+                        if (!(request_id = database::begin_request(user.id, usage_limits))) {
                             if (auto channel_locked = channel.lock()) {
                                 send_usage_error_resp(*channel_locked, request_id.error(), usage_limits);
                                 channel_locked->send(EndMessage {});
@@ -817,7 +796,7 @@ int main(int argc, char** argv) {
                             return;
                         }
 
-                        pw::SSEParser sse_parser([&user, provider, model, now, request_id = *request_id, current_usage = SJSON::JSValue(SJSON::JSObject {})](pw::SSEEvent event) mutable -> bool {
+                        pw::SSEParser sse_parser([&user, provider, model, request_id = *request_id, current_usage = SJSON::JSValue(SJSON::JSObject {})](pw::SSEEvent event) mutable -> bool {
                             if (event.type != "message_start" && event.type != "message_delta") return true;
 
                             SJSON::JSObject message;
@@ -845,25 +824,25 @@ int main(int argc, char** argv) {
                                 for (const auto& [field, value] : usage_it->second.object()) {
                                     current_usage.object()[field] = value;
                                 }
-                                record_request_cost(current_usage, user, request_id, *provider, model, now, PROTOCOL_ANTHROPIC_MESSAGES);
+                                record_request_cost(current_usage, user, request_id, *provider, model, PROTOCOL_ANTHROPIC_MESSAGES);
                             }
 
                             return true;
                         });
 
                         SJSON::Parse json_parser;
-                        json_parser.listen("usage", [&user, provider, definition, model, now, request_id = *request_id](const SJSON::JSValue& usage) {
+                        json_parser.listen("usage", [&user, provider, model, definition, request_id = *request_id](const SJSON::JSValue& usage) {
                             if (!usage.is_object()) {
                                 log_usage_failure("Failed to parse usage", usage, user, request_id, definition->name, model, PROTOCOL_ANTHROPIC_MESSAGES, "expected_object");
                                 return;
                             }
-                            record_request_cost(usage, user, request_id, *provider, model, now, PROTOCOL_ANTHROPIC_MESSAGES);
+                            record_request_cost(usage, user, request_id, *provider, model, PROTOCOL_ANTHROPIC_MESSAGES);
                         });
 
                         pw::Response inbound_resp;
-                        configure_response_receiver(inbound_resp, channel, sent_head, sse_parser, json_parser);
-                        if (pn::Status result = pw::fetch("POST", std::string(definition->anthropic_messages_base_url) + "/v1/messages", inbound_resp, SJSON::JSValue(req_body).to_string(), outbound_req_headers, upstream_client_config); !result) {
-                            SPDLOG_ERROR("Upstream request failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
+                        configure_resp_receiver(inbound_resp, channel, sent_head, sse_parser, json_parser);
+                        if (pn::Status result = pw::fetch("POST", std::string(definition->anthropic_messages_base_url) + "/v1/messages", inbound_resp, SJSON::JSValue(req_body).to_string(), outbound_req_headers, outbound_client_config); !result) {
+                            SPDLOG_ERROR("Outbound req failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
                                 result.error().message(),
                                 user.name,
                                 user.id,
@@ -887,16 +866,16 @@ int main(int argc, char** argv) {
                         }
                         database::end_request(*request_id, REQUEST_STATE_COMPLETED);
                     } catch (const std::exception& e) {
-                        SPDLOG_ERROR("Proxy request failed: {}", e.what());
+                        SPDLOG_ERROR("Proxy req failed: {}", e.what());
                         handle_failure();
                     } catch (...) {
-                        SPDLOG_ERROR("Proxy request failed with a non-standard exception");
+                        SPDLOG_ERROR("Proxy req failed with a non-standard exception");
                         handle_failure();
                     }
                 },
                     true);
 
-                return receive_proxy_response(std::move(channel));
+                return recv_proxy_resp(std::move(channel));
             }),
         });
 

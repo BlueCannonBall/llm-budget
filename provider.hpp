@@ -2,11 +2,10 @@
 
 #include "Polyweb/polyweb.hpp"
 #include "SJSON/src/value.hpp"
-#include <chrono>
 #include <expected>
+#include <stdint.h>
 #include <string>
 #include <string_view>
-#include <utility>
 
 enum Protocol {
     PROTOCOL_CHAT_COMPLETIONS,
@@ -16,7 +15,7 @@ enum Protocol {
 };
 
 namespace providers {
-    using ParseError = std::string_view;
+    using CostError = std::string_view;
 
     struct ProviderDefinition {
         std::string_view name;
@@ -34,13 +33,6 @@ namespace providers {
         explicit Provider(const ProviderDefinition& provider_definition):
             provider_definition(&provider_definition) {}
 
-        static std::string read_api_key(SJSON::JSValue&& config) {
-            if (config.is_string()) {
-                return std::move(config.string());
-            }
-            return {};
-        }
-
     public:
         virtual ~Provider() = default;
 
@@ -52,8 +44,8 @@ namespace providers {
             return !api_key.empty();
         }
 
-        virtual std::expected<void, std::string_view> prepare_request(Protocol protocol, const pw::Headers& inbound_headers, pw::Headers& outbound_headers, SJSON::JSObject& body, const std::string&) const;
+        virtual std::expected<void, std::string_view> prepare_req(Protocol protocol, const pw::Headers& inbound_headers, pw::Headers& outbound_headers, SJSON::JSObject& body) const;
 
-        virtual std::expected<uint64_t, ParseError> cost_from_usage(std::string_view model, const SJSON::JSObject& usage, Protocol protocol, std::chrono::system_clock::time_point time) const = 0;
+        virtual std::expected<int64_t, CostError> cost_from_usage(const SJSON::JSObject& usage) const = 0;
     };
 } // namespace providers

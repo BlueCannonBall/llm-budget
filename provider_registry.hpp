@@ -30,7 +30,7 @@ namespace providers {
         };
     }
 
-    inline const Provider* resolve_provider(const ProviderSet& provider_set, std::string_view provider_qualified_model, std::string_view& model) {
+    inline const Provider* resolve(const ProviderSet& provider_set, std::string_view provider_qualified_model, std::string& model) {
         size_t offset = 0;
 
         size_t provider_name_delimiter_pos;
