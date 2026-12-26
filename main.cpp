@@ -100,13 +100,13 @@ auto logged_route(F func) {
     return [func = std::move(func)](pw::Connection& conn, pw::RequestReceiver& req) -> pw::Response {
         try {
             pw::Response resp = func(conn, req);
-            SPDLOG_INFO("Req method={} status={} target={}", req.method, resp.status_code, req.target);
+            SPDLOG_INFO("Request method={} status={} target={}", req.method, resp.status_code, req.target);
             return resp;
         } catch (const std::exception& e) {
-            SPDLOG_ERROR("Req method={} status=500 target={} failed: {}", req.method, req.target, e.what());
+            SPDLOG_ERROR("Request method={} status=500 target={} failed: {}", req.method, req.target, e.what());
             return make_basic_resp(500);
         } catch (...) {
-            SPDLOG_ERROR("Req method={} status=500 target={} failed with a non-standard exception", req.method, req.target);
+            SPDLOG_ERROR("Request method={} status=500 target={} failed with a non-standard exception", req.method, req.target);
             return make_basic_resp(500);
         }
     };
@@ -490,7 +490,7 @@ int main(int argc, char** argv) {
                                                            ? std::string(definition->responses_base_url) + "/responses"
                                                            : std::string(definition->chat_completions_base_url) + "/chat/completions";
                             if (pn::Status result = pw::fetch("POST", outbound_url, inbound_resp, SJSON::JSValue(req_body).to_string(), outbound_req_headers, outbound_client_config); !result) {
-                                SPDLOG_ERROR("Outbound req failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
+                                SPDLOG_ERROR("Outbound request failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
                                     result.error().message(),
                                     user.name,
                                     user.id,
@@ -514,10 +514,10 @@ int main(int argc, char** argv) {
                             }
                             database::end_request(*request_id, REQUEST_STATE_COMPLETED);
                         } catch (const std::exception& e) {
-                            SPDLOG_ERROR("Proxy req failed: {}", e.what());
+                            SPDLOG_ERROR("Proxy request failed: {}", e.what());
                             handle_failure();
                         } catch (...) {
-                            SPDLOG_ERROR("Proxy req failed with a non-standard exception");
+                            SPDLOG_ERROR("Proxy request failed with a non-standard exception");
                             handle_failure();
                         }
                     },
@@ -676,7 +676,7 @@ int main(int argc, char** argv) {
                         pw::Response inbound_resp;
                         configure_resp_receiver(inbound_resp, channel, sent_head, sse_parser, json_parser);
                         if (pn::Status result = pw::fetch("POST", outbound_url, inbound_resp, SJSON::JSValue(req_body).to_string(), outbound_req_headers, outbound_client_config); !result) {
-                            SPDLOG_ERROR("Outbound req failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
+                            SPDLOG_ERROR("Outbound request failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
                                 result.error().message(),
                                 user.name,
                                 user.id,
@@ -700,10 +700,10 @@ int main(int argc, char** argv) {
                         }
                         database::end_request(*request_id, REQUEST_STATE_COMPLETED);
                     } catch (const std::exception& e) {
-                        SPDLOG_ERROR("Proxy req failed: {}", e.what());
+                        SPDLOG_ERROR("Proxy request failed: {}", e.what());
                         handle_failure();
                     } catch (...) {
-                        SPDLOG_ERROR("Proxy req failed with a non-standard exception");
+                        SPDLOG_ERROR("Proxy request failed with a non-standard exception");
                         handle_failure();
                     }
                 },
@@ -839,7 +839,7 @@ int main(int argc, char** argv) {
                         pw::Response inbound_resp;
                         configure_resp_receiver(inbound_resp, channel, sent_head, sse_parser, json_parser);
                         if (pn::Status result = pw::fetch("POST", std::string(definition->anthropic_messages_base_url) + "/v1/messages", inbound_resp, SJSON::JSValue(req_body).to_string(), outbound_req_headers, outbound_client_config); !result) {
-                            SPDLOG_ERROR("Outbound req failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
+                            SPDLOG_ERROR("Outbound request failed: {} (user={} id={}, request={}, service={}, model={}, protocol={})",
                                 result.error().message(),
                                 user.name,
                                 user.id,
@@ -863,10 +863,10 @@ int main(int argc, char** argv) {
                         }
                         database::end_request(*request_id, REQUEST_STATE_COMPLETED);
                     } catch (const std::exception& e) {
-                        SPDLOG_ERROR("Proxy req failed: {}", e.what());
+                        SPDLOG_ERROR("Proxy request failed: {}", e.what());
                         handle_failure();
                     } catch (...) {
-                        SPDLOG_ERROR("Proxy req failed with a non-standard exception");
+                        SPDLOG_ERROR("Proxy request failed with a non-standard exception");
                         handle_failure();
                     }
                 },
