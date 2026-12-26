@@ -7,22 +7,22 @@ static std::chrono::system_clock::time_point now() {
 }
 
 int main() {
-    auto configured = providers::init({
+    auto provider_set = providers::init({
         {"opencode-go", SJSON::JSObject {{"api_key", "test-go"}, {"plan", "go"}}},
         {"surplus-intelligence", "test-surplus"},
     });
 
     std::string_view model;
-    const auto* go = providers::resolve_provider(configured, "opencode-go/glm-5.3", model);
+    const auto* go = providers::resolve_provider(provider_set, "opencode-go/glm-5.3", model);
     assert(go && go->definition().name == "opencode-go" && model == "glm-5.3" && go->configured());
 
-    assert(!providers::resolve_provider(configured, "glm-5.3", model));
+    assert(!providers::resolve_provider(provider_set, "glm-5.3", model));
 
-    const auto* surplus = providers::resolve_provider(configured, "surplus-intelligence/deepseek-v4.1-flash-1017", model);
+    const auto* surplus = providers::resolve_provider(provider_set, "surplus-intelligence/deepseek-v4.1-flash-1017", model);
     assert(surplus && surplus->definition().name == "surplus-intelligence" && model == "deepseek-v4.1-flash-1017" && surplus->configured());
 
-    assert(!providers::resolve_provider(configured, "unknown/model", model));
-    assert(!providers::resolve_provider(configured, "opencode-go/", model));
+    assert(!providers::resolve_provider(provider_set, "unknown/model", model));
+    assert(!providers::resolve_provider(provider_set, "opencode-go/", model));
 
     pw::Headers inbound_headers {{"anthropic-beta", "test-beta"}};
     pw::Headers outbound_headers;
@@ -56,10 +56,10 @@ int main() {
     auto go_missing = go->cost_from_usage("glm-5.3", SJSON::JSObject {}, PROTOCOL_CHAT_COMPLETIONS, now());
     assert(!go_missing);
 
-    auto plus_configuration = providers::init({
+    auto plus_provider_set = providers::init({
         {"opencode-go", SJSON::JSObject {{"api_key", "test-go"}, {"plan", "go-plus"}}},
     });
-    const auto* go_plus = providers::resolve_provider(plus_configuration, "opencode-go/glm-5.3", model);
+    const auto* go_plus = providers::resolve_provider(plus_provider_set, "opencode-go/glm-5.3", model);
     auto plus_cost = go_plus->cost_from_usage("glm-5.3", go_usage, PROTOCOL_CHAT_COMPLETIONS, now());
     assert(plus_cost && *plus_cost == 4'000'000'000);
 

@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
     if (argc > 1) return run_cli(argc, argv);
     database::init();
 
-    providers::ProviderSet configured;
+    providers::ProviderSet provider_set;
     {
         std::ifstream keys_file("keys.json");
         if (!keys_file.is_open()) {
@@ -291,7 +291,7 @@ int main(int argc, char** argv) {
 
         try {
             auto json = SJSON::Parse::string(std::string(std::istreambuf_iterator<char> {keys_file}, std::istreambuf_iterator<char> {}));
-            configured = providers::init(std::move(json.object()));
+            provider_set = providers::init(std::move(json.object()));
         } catch (const std::exception& e) {
             SPDLOG_ERROR("Failed to parse keys.json: {}", e.what());
             return 1;
@@ -339,7 +339,7 @@ int main(int argc, char** argv) {
     for (auto protocol : {PROTOCOL_CHAT_COMPLETIONS, PROTOCOL_RESPONSES}) {
         server.route(protocol == PROTOCOL_RESPONSES ? "/responses" : "/chat/completions",
             pw::Route {
-                logged_route([&configured, protocol](pw::Connection&, pw::Request& inbound_req) {
+                logged_route([&provider_set, protocol](pw::Connection&, pw::Request& inbound_req) {
                     if (inbound_req.method != "POST") {
                         return make_basic_resp(405, {{"Allow", "POST"}});
                     }
@@ -369,15 +369,15 @@ int main(int argc, char** argv) {
                         return make_basic_resp(400);
                     }
 
-                    std::string_view requested_model;
+                    std::string_view provider_qualified_model;
                     if (auto model_it = req_body.find("model"); model_it != req_body.end() && model_it->second.is_string()) {
-                        requested_model = model_it->second.string();
+                        provider_qualified_model = model_it->second.string();
                     } else {
                         return make_basic_resp(400, "Invalid model specified");
                     }
 
                     std::string_view model_name;
-                    const auto* provider = providers::resolve_provider(configured, requested_model, model_name);
+                    const auto* provider = providers::resolve_provider(provider_set, provider_qualified_model, model_name);
                     if (!provider || model_name.empty()) {
                         return make_basic_resp(400, "Invalid model specified");
                     }
@@ -525,7 +525,7 @@ int main(int argc, char** argv) {
 
     server.route("/v1beta/models/",
         pw::Route {
-            logged_route([&configured](pw::Connection&, pw::Request& inbound_req) {
+            logged_route([&provider_set](pw::Connection&, pw::Request& inbound_req) {
                 if (inbound_req.method != "POST") {
                     return make_basic_resp(405, {{"Allow", "POST"}});
                 }
@@ -566,9 +566,9 @@ int main(int argc, char** argv) {
                     return make_basic_resp(404);
                 }
 
-                std::string_view requested_model = model_and_method.substr(0, method_separator);
+                std::string_view provider_qualified_model = model_and_method.substr(0, method_separator);
                 std::string_view model_name;
-                const auto* provider = providers::resolve_provider(configured, requested_model, model_name);
+                const auto* provider = providers::resolve_provider(provider_set, provider_qualified_model, model_name);
                 if (!provider || model_name.empty()) {
                     return make_basic_resp(400, "Invalid model specified");
                 }
@@ -720,7 +720,7 @@ int main(int argc, char** argv) {
 
     server.route("/v1/messages",
         pw::Route {
-            logged_route([&configured](pw::Connection&, pw::Request& inbound_req) {
+            logged_route([&provider_set](pw::Connection&, pw::Request& inbound_req) {
                 if (inbound_req.method != "POST") {
                     return make_basic_resp(405, {{"Allow", "POST"}});
                 }
@@ -754,15 +754,15 @@ int main(int argc, char** argv) {
                     return make_basic_resp(400);
                 }
 
-                std::string_view requested_model;
+                std::string_view provider_qualified_model;
                 if (auto model_it = req_body.find("model"); model_it != req_body.end() && model_it->second.is_string()) {
-                    requested_model = model_it->second.string();
+                    provider_qualified_model = model_it->second.string();
                 } else {
                     return make_basic_resp(400, "Invalid model specified");
                 }
 
                 std::string_view model_name;
-                const auto* provider = providers::resolve_provider(configured, requested_model, model_name);
+                const auto* provider = providers::resolve_provider(provider_set, provider_qualified_model, model_name);
                 if (!provider || model_name.empty()) {
                     return make_basic_resp(400, "Invalid model specified");
                 }

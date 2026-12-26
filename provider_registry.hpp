@@ -30,23 +30,23 @@ namespace providers {
         };
     }
 
-    inline const Provider* resolve_provider(const ProviderSet& configured, std::string_view requested, std::string_view& model) {
+    inline const Provider* resolve_provider(const ProviderSet& provider_set, std::string_view provider_qualified_model, std::string_view& model) {
         size_t offset = 0;
 
         size_t provider_name_delimiter_pos;
-        if ((provider_name_delimiter_pos = requested.find('/', offset)) == std::string_view::npos ||
+        if ((provider_name_delimiter_pos = provider_qualified_model.find('/', offset)) == std::string_view::npos ||
             provider_name_delimiter_pos == offset) {
             return nullptr;
         }
-        std::string_view provider_name = requested.substr(offset, provider_name_delimiter_pos - offset);
+        std::string_view provider_name = provider_qualified_model.substr(offset, provider_name_delimiter_pos - offset);
         offset = provider_name_delimiter_pos + 1;
 
-        if (offset == requested.size()) {
+        if (offset == provider_qualified_model.size()) {
             return nullptr;
         }
-        model = requested.substr(offset);
+        model = provider_qualified_model.substr(offset);
 
-        for (const auto& provider : configured) {
+        for (const auto& provider : provider_set) {
             if (provider && provider->definition().name == provider_name) {
                 return provider.get();
             }
