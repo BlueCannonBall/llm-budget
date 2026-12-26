@@ -772,6 +772,7 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
             count = db.execute("SELECT COUNT(*) FROM requests").fetchone()[0]
             calls = len(seen)
             assert request("not-a-model")[0] == 400
+            assert request("openai/gpt-5.5-pro")[0] == 400
             assert len(seen) == calls
             assert db.execute("SELECT COUNT(*) FROM requests").fetchone()[0] == count
 
@@ -901,9 +902,9 @@ pn::Status local_fetch(std::string method, pn::StringView url, pw::Response& res
         # Replace one configured provider with a catalog whose pricing can be
         # unavailable. The production routes, transport and database remain real.
         pricing_main = directory / "pricing_main.cpp"
-        pricing_main.write_text(('''#include "provider_registry.hpp"
+        pricing_main.write_text('''#include "provider_registry.hpp"
 namespace providers {
-    class PricingFixtureProvider final : public CatalogProvider {
+    class PricingFixtureProvider final : public Provider {
     protected:
         inline static constexpr ProviderDefinition provider_definition {
             .name = "pricing-fixture",
@@ -914,37 +915,35 @@ namespace providers {
         inline static constexpr Model model_catalog[] {
             {
                 .name = "unpriced",
+                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES,
                 .rates = {.input = 150'000, .cached_read = 3'000, .output = 600'000, .cached_write = 150'000},
             },
             {
                 .name = "free",
+                .protocols = PROTOCOL_CHAT_COMPLETIONS | PROTOCOL_ANTHROPIC_MESSAGES | PROTOCOL_RESPONSES,
                 .rates = {.input = 150'000, .cached_read = 3'000, .output = 600'000, .cached_write = 150'000},
             },
         };
+
+    public:
+        PricingFixtureProvider():
+            Provider(provider_definition) {
+            api_key = "local-pricing-fixture";
+        }
 
         std::span<const Model> models() const override {
             return model_catalog;
         }
 
-    public:
-        PricingFixtureProvider():
-            CatalogProvider(provider_definition) {
-            api_key = "local-pricing-fixture";
-        }
+        std::optional<cost::Multiplier> multiplier(const Model& model) const override {
+            if (model.name == "free") return cost::Multiplier {0, 1};
 
-        bool priceable(std::string_view model) const override {
-            return model == "free";
-        }
-
-        std::optional<uint64_t> cost_from_usage(std::string_view model, const SJSON::JSObject&, Protocol, std::chrono::system_clock::time_point, ParseError* warning = nullptr) const override {
-            (void) warning;
-            if (model != "free") return std::nullopt;
-            return 0;
+            return std::nullopt;
         }
     };
 
     ProviderSet configure_with_pricing_fixture(SJSON::JSObject keys) {
-        auto configured = init(std::move(keys));
+        auto configured = configure(std::move(keys));
         configured.front() = std::make_unique<PricingFixtureProvider>();
         for (auto& provider : configured) {
             if (provider->definition().name == "openai") provider = std::make_unique<OpenAIProvider>();
@@ -952,7 +951,9 @@ namespace providers {
         return configured;
     }
 }
-''') + (root / "main.cpp").read_text().replace("providers::init(", "providers::configure_with_pricing_fixture("))
+#define configure(...) configure_with_pricing_fixture(__VA_ARGS__)
+#include "main.cpp"
+''')
         pricing_binary = directory / "pricing_proxy"
         subprocess.run([
             "g++", "-std=c++23", "-O2", "-pthread", "-I" + str(root),

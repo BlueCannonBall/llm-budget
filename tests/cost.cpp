@@ -7,7 +7,7 @@
 #include <utility>
 
 static providers::ProviderSet make_configuration(std::string_view plan = "go") {
-    return providers::init({
+    return providers::configure({
         {"deepseek", "test-deepseek"},
         {"openai", "test-openai"},
         {"opencode-go", SJSON::JSObject {{"api_key", "test-go"}, {"plan", plan}}},
@@ -17,22 +17,21 @@ static providers::ProviderSet make_configuration(std::string_view plan = "go") {
 static const auto configuration = make_configuration();
 
 static std::optional<uint64_t> calculate_cost(std::string_view service, std::string_view model,
-    const providers::TokenUsage& usage, std::chrono::system_clock::time_point time,
+    const cost::TokenUsage& usage, std::chrono::system_clock::time_point time,
     const providers::ProviderSet& configured = configuration) {
     const auto* provider = providers::find_provider(configured, service);
-    if (!provider || !provider->configured() || !provider->supports_model(model) || !provider->priceable(model)) return std::nullopt;
+    if (!provider || !provider->configured()) return std::nullopt;
 
-    SJSON::JSObject raw_usage {
-        {"prompt_tokens", (double) (usage.cache_hit_tokens + usage.cache_miss_tokens)},
-        {"prompt_cache_hit_tokens", (double) usage.cache_hit_tokens},
-        {"prompt_cache_miss_tokens", (double) usage.cache_miss_tokens},
-        {"completion_tokens", (double) usage.output_tokens},
-        {"prompt_tokens_details", SJSON::JSObject {{"cache_write_tokens", (double) usage.cache_creation_tokens}}},
-    };
-    return provider->cost_from_usage(model, raw_usage, providers::PROTOCOL_CHAT_COMPLETIONS, time);
+    const auto* selected_model = provider->find_model(model);
+    if (!selected_model) return std::nullopt;
+
+    auto multiplier = provider->multiplier(*selected_model);
+    if (!multiplier) return std::nullopt;
+
+    return cost::calculate(*selected_model, usage, time, *multiplier);
 }
 
-static void check_usage(const providers::TokenUsage& usage,
+static void check_usage(const cost::TokenUsage& usage,
     uint64_t hits, uint64_t misses, uint64_t output, uint64_t creation = 0) {
     assert(usage.cache_hit_tokens == hits);
     assert(usage.cache_miss_tokens == misses);
@@ -41,21 +40,15 @@ static void check_usage(const providers::TokenUsage& usage,
 }
 
 static void check_cost(std::string_view service, std::string_view model,
-    const providers::TokenUsage& usage, std::chrono::system_clock::time_point time,
+    const cost::TokenUsage& usage, std::chrono::system_clock::time_point time,
     uint64_t expected, const providers::ProviderSet& configured = configuration) {
     auto amount = calculate_cost(service, model, usage, time, configured);
     assert(amount && *amount == expected);
 }
 
-static bool resolvable(const providers::ProviderSet& configured, std::string_view name) {
-    std::string_view model;
-    const auto* provider = providers::resolve_provider(configured, name, model);
-    return provider && provider->supports_model(model);
-}
-
 int main() {
     using namespace std::chrono;
-    providers::TokenUsage usage {0, 35, 15, 0};
+    cost::TokenUsage usage {0, 35, 15, 0};
     auto off_peak = sys_days {2026y / September / 27} + 12h; // Sunday
     auto peak = sys_days {2026y / September / 28} + 1h; // Monday 01:00 UTC
 
@@ -83,6 +76,14 @@ int main() {
     usage = {0, 9007199254740991ULL, 9007199254740991ULL, 0};
     assert(!calculate_cost("deepseek", "deepseek-v4-pro", usage, peak));
 
+    // Check individual products, accumulation, and the peak-price multiplier.
+    const auto maximum = std::numeric_limits<uint64_t>::max();
+    assert(!calculate_cost("deepseek", "deepseek-flash", {maximum, 0, 0, 0}, off_peak));
+    assert(!calculate_cost("deepseek", "deepseek-flash", {0, maximum, 0, 0}, off_peak));
+    assert(!calculate_cost("deepseek", "deepseek-flash", {0, 0, maximum, 0}, off_peak));
+    assert(!calculate_cost("deepseek", "deepseek-flash", {maximum / 3, 1, 0, 0}, off_peak));
+    assert(calculate_cost("deepseek", "deepseek-flash", {0, 0, maximum / 600, 0}, off_peak));
+    assert(!calculate_cost("deepseek", "deepseek-flash", {0, 0, maximum / 600, 0}, peak));
     amount = calculate_cost("deepseek", "deepseek-flash", {0, 0, 0, 0}, peak);
     assert(amount && *amount == 0);
 
@@ -101,8 +102,8 @@ int main() {
         {"cache_creation_input_tokens", 0},
         {"output_tokens", 16},
     };
-    auto chat = providers::TokenUsage::from_chat_completions_usage(chat_usage);
-    auto anthropic = providers::TokenUsage::from_anthropic_usage(anthropic_usage);
+    auto chat = cost::from_chat_completions_usage(chat_usage);
+    auto anthropic = cost::from_anthropic_usage(anthropic_usage);
     check_usage(chat, 10, 25, 16);
     check_usage(anthropic, 10, 25, 16);
     assert(*calculate_cost("deepseek", "deepseek-v4-pro", chat, off_peak) == 48400);
@@ -111,23 +112,23 @@ int main() {
     // Cache creation is disjoint from ordinary input in the Messages format.
     anthropic_usage["input_tokens"] = 20;
     anthropic_usage["cache_creation_input_tokens"] = 5;
-    check_usage(providers::TokenUsage::from_anthropic_usage(anthropic_usage), 10, 25, 16, 5);
-    check_usage(providers::TokenUsage::from_anthropic_usage({{"input_tokens", 25}, {"output_tokens", 16}}), 0, 25, 16);
-    check_usage(providers::TokenUsage::from_anthropic_usage({{"input_tokens", 0}, {"output_tokens", 0}}), 0, 0, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({{"prompt_tokens", 0}, {"prompt_cache_hit_tokens", 0}, {"prompt_cache_miss_tokens", 0}, {"completion_tokens", 0}}), 0, 0, 0);
+    check_usage(cost::from_anthropic_usage(anthropic_usage), 10, 25, 16, 5);
+    check_usage(cost::from_anthropic_usage({{"input_tokens", 25}, {"output_tokens", 16}}), 0, 25, 16);
+    check_usage(cost::from_anthropic_usage({{"input_tokens", 0}, {"output_tokens", 0}}), 0, 0, 0);
+    check_usage(cost::from_chat_completions_usage({{"prompt_tokens", 0}, {"prompt_cache_hit_tokens", 0}, {"prompt_cache_miss_tokens", 0}, {"completion_tokens", 0}}), 0, 0, 0);
 
     // Responses includes cache reads in input and reasoning in output.
     SJSON::JSObject responses_usage {
         {"input_tokens", 35}, {"input_tokens_details", SJSON::JSObject {{"cached_tokens", 10}}},
         {"output_tokens", 16}, {"output_tokens_details", SJSON::JSObject {{"reasoning_tokens", 12}}},
     };
-    auto responses_tokens = providers::TokenUsage::from_responses_usage(responses_usage);
+    auto responses_tokens = cost::from_responses_usage(responses_usage);
     check_usage(responses_tokens, 10, 25, 16);
     check_cost("openai", "gpt-4.1-mini", responses_tokens, off_peak, 36600);
-    check_usage(providers::TokenUsage::from_responses_usage({{"input_tokens", 35}, {"output_tokens", 16}}), 0, 35, 16);
-    check_usage(providers::TokenUsage::from_responses_usage({{"input_tokens", 35}, {"input_tokens_details", SJSON::JSObject {{"cached_tokens", 35}}}}), 35, 0, 0);
-    check_usage(providers::TokenUsage::from_responses_usage({{"input_tokens", 35}, {"input_tokens_details", SJSON::JSObject {{"cached_tokens", 36}}}}), 0, 35, 0);
-    check_usage(providers::TokenUsage::from_responses_usage({{"input_tokens_details", "invalid"}}), 0, 0, 0);
+    check_usage(cost::from_responses_usage({{"input_tokens", 35}, {"output_tokens", 16}}), 0, 35, 16);
+    check_usage(cost::from_responses_usage({{"input_tokens", 35}, {"input_tokens_details", SJSON::JSObject {{"cached_tokens", 35}}}}), 35, 0, 0);
+    check_usage(cost::from_responses_usage({{"input_tokens", 35}, {"input_tokens_details", SJSON::JSObject {{"cached_tokens", 36}}}}), 0, 35, 0);
+    check_usage(cost::from_responses_usage({{"input_tokens_details", "invalid"}}), 0, 0, 0);
 
     // Gemini's prompt count includes cached content; tool-use prompts are added
     // to input and thoughts are billed with candidate output.
@@ -136,47 +137,54 @@ int main() {
         {"candidatesTokenCount", 12}, {"thoughtsTokenCount", 4},
         {"totalTokenCount", 51},
     };
-    check_usage(providers::TokenUsage::from_google_usage(google_usage), 10, 25, 16);
-    check_cost("opencode-go", "gemini-4-argon", providers::TokenUsage::from_google_usage(google_usage), off_peak, 281334);
-    check_usage(providers::TokenUsage::from_google_usage({
+    check_usage(cost::from_google_usage(google_usage), 10, 25, 16);
+    check_cost("opencode-go", "gemini-4-argon", cost::from_google_usage(google_usage), off_peak, 281334);
+    check_usage(cost::from_google_usage({
         {"promptTokenCount", 30}, {"toolUsePromptTokenCount", 5},
         {"cachedContentTokenCount", 10}, {"candidatesTokenCount", 16}}), 10, 25, 16);
-    check_usage(providers::TokenUsage::from_google_usage({
+    check_usage(cost::from_google_usage({
         {"promptTokenCount", 35}, {"cachedContentTokenCount", 36},
         {"candidatesTokenCount", 16}}), 0, 35, 16);
-    check_usage(providers::TokenUsage::from_google_usage({
+    check_usage(cost::from_google_usage({
         {"cachedContentTokenCount", 10}, {"candidatesTokenCount", 16}}), 10, 0, 16);
-    check_usage(providers::TokenUsage::from_google_usage({}), 0, 0, 0);
+    check_usage(cost::from_google_usage({}), 0, 0, 0);
 
-    auto response_writes = providers::TokenUsage::from_responses_usage({
+    auto response_writes = cost::from_responses_usage({
         {"input_tokens", 35}, {"input_tokens_details", SJSON::JSObject {{"cached_tokens", 10}, {"cache_write_tokens", 5}}},
         {"output_tokens", 16},
     });
     check_usage(response_writes, 10, 25, 16, 5);
     check_cost("openai", "gpt-6.1-sol", response_writes, off_peak, 213500);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 10}, {"cache_write_tokens", 5}}},
         {"completion_tokens", 16}}), 10, 25, 16, 5);
-    check_usage(providers::TokenUsage::from_responses_usage({{"input_tokens", 35}, {"input_tokens_details", SJSON::JSObject {{"cached_tokens", 10}, {"cache_write_tokens", 26}}}}), 10, 25, 0, 25);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({{"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 10}, {"cache_write_tokens", 26}}}}), 10, 25, 0, 25);
+    check_usage(cost::from_responses_usage({{"input_tokens", 35}, {"input_tokens_details", SJSON::JSObject {{"cached_tokens", 10}, {"cache_write_tokens", 26}}}}), 10, 25, 0, 25);
+    check_usage(cost::from_chat_completions_usage({{"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 10}, {"cache_write_tokens", 26}}}}), 10, 25, 0, 25);
 
     // Raw initial usage, output-only deltas, and empty snapshots are accepted.
-    check_usage(providers::TokenUsage::from_anthropic_usage({{"input_tokens", 25}, {"cache_read_input_tokens", 10}, {"output_tokens", 1}}), 10, 25, 1);
-    check_usage(providers::TokenUsage::from_anthropic_usage({{"output_tokens", 16}}), 0, 0, 16);
-    check_usage(providers::TokenUsage::from_anthropic_usage({{"input_tokens", 25}}), 0, 25, 0);
-    check_usage(providers::TokenUsage::from_anthropic_usage({{"cache_read_input_tokens", 10}}), 10, 0, 0);
-    check_usage(providers::TokenUsage::from_anthropic_usage({{"cache_creation_input_tokens", 5}}), 0, 5, 0, 5);
-    check_usage(providers::TokenUsage::from_anthropic_usage({}), 0, 0, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({{"completion_tokens", 16}}), 0, 0, 16);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({{"prompt_cache_hit_tokens", 10}}), 10, 0, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({{"prompt_cache_miss_tokens", 25}}), 0, 25, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({}), 0, 0, 0);
+    check_usage(cost::from_anthropic_usage({{"input_tokens", 25}, {"cache_read_input_tokens", 10}, {"output_tokens", 1}}), 10, 25, 1);
+    check_usage(cost::from_anthropic_usage({{"output_tokens", 16}}), 0, 0, 16);
+    check_usage(cost::from_anthropic_usage({{"input_tokens", 25}}), 0, 25, 0);
+    check_usage(cost::from_anthropic_usage({{"cache_read_input_tokens", 10}}), 10, 0, 0);
+    check_usage(cost::from_anthropic_usage({{"cache_creation_input_tokens", 5}}), 0, 5, 0, 5);
+    check_usage(cost::from_anthropic_usage({}), 0, 0, 0);
+    check_usage(cost::from_chat_completions_usage({{"completion_tokens", 16}}), 0, 0, 16);
+    check_usage(cost::from_chat_completions_usage({{"prompt_cache_hit_tokens", 10}}), 10, 0, 0);
+    check_usage(cost::from_chat_completions_usage({{"prompt_cache_miss_tokens", 25}}), 0, 25, 0);
+    check_usage(cost::from_chat_completions_usage({}), 0, 0, 0);
+
+    // Cache hit rate is cache reads over total input; writes count against it.
+    assert(cost::cache_hit_rate({0, 0, 0, 0}) == 0.0);
+    assert(cost::cache_hit_rate({0, 35, 15, 0}) == 0.0);
+    assert(cost::cache_hit_rate({1, 3, 0, 0}) == 0.25);
+    assert(cost::cache_hit_rate({6, 10, 0, 0}) == 0.375);
+    assert(cost::cache_hit_rate(cost::from_anthropic_usage({{"input_tokens", 20}, {"cache_creation_input_tokens", 5}, {"cache_read_input_tokens", 15}})) == 0.375);
 
     auto inconsistent = chat_usage;
     inconsistent["prompt_cache_miss_tokens"] = 24;
-    check_usage(providers::TokenUsage::from_chat_completions_usage(inconsistent), 11, 24, 16);
+    check_usage(cost::from_chat_completions_usage(inconsistent), 11, 24, 16);
     inconsistent["prompt_cache_hit_tokens"] = 36;
-    check_usage(providers::TokenUsage::from_chat_completions_usage(inconsistent), 11, 24, 16);
+    check_usage(cost::from_chat_completions_usage(inconsistent), 11, 24, 16);
 
     const std::vector<SJSON::JSValue> invalid_counts {
         -1, 1.5, 9007199254740992.0, "16", true, SJSON::JSNull {},
@@ -187,8 +195,8 @@ int main() {
         for (const auto& value : invalid_counts) {
             auto invalid = google_usage;
             invalid[field] = value;
-            providers::ParseError warning {};
-            auto parsed = providers::TokenUsage::from_google_usage(invalid, &warning);
+            cost::UsageError warning {};
+            auto parsed = cost::from_google_usage(invalid, &warning);
             if (field == "promptTokenCount") {
                 check_usage(parsed, 10, 0, 16);
             } else if (field == "cachedContentTokenCount") {
@@ -206,56 +214,56 @@ int main() {
     for (const auto& value : invalid_counts) {
         auto invalid = responses_usage;
         invalid["input_tokens"] = value;
-        check_usage(providers::TokenUsage::from_responses_usage(invalid), 10, 0, 16);
+        check_usage(cost::from_responses_usage(invalid), 10, 0, 16);
         invalid = responses_usage;
         invalid["output_tokens"] = value;
-        check_usage(providers::TokenUsage::from_responses_usage(invalid), 10, 25, 0);
+        check_usage(cost::from_responses_usage(invalid), 10, 25, 0);
         invalid = responses_usage;
         invalid["input_tokens_details"] = SJSON::JSObject {{"cached_tokens", value}};
-        check_usage(providers::TokenUsage::from_responses_usage(invalid), 0, 35, 16);
+        check_usage(cost::from_responses_usage(invalid), 0, 35, 16);
         invalid["input_tokens_details"] = SJSON::JSObject {{"cache_write_tokens", value}};
         if (value.is_null()) {
-            check_usage(providers::TokenUsage::from_responses_usage(invalid), 0, 35, 16);
-            check_usage(providers::TokenUsage::from_chat_completions_usage({{"prompt_tokens", 35},
+            check_usage(cost::from_responses_usage(invalid), 0, 35, 16);
+            check_usage(cost::from_chat_completions_usage({{"prompt_tokens", 35},
                 {"prompt_tokens_details", SJSON::JSObject {{"cache_write_tokens", value}}}}), 0, 35, 0);
         } else {
-            check_usage(providers::TokenUsage::from_responses_usage(invalid), 0, 35, 16);
-            check_usage(providers::TokenUsage::from_chat_completions_usage({{"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {{"cache_write_tokens", value}}}}), 0, 35, 0);
+            check_usage(cost::from_responses_usage(invalid), 0, 35, 16);
+            check_usage(cost::from_chat_completions_usage({{"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {{"cache_write_tokens", value}}}}), 0, 35, 0);
         }
     }
     for (const auto& field : {"prompt_tokens", "prompt_cache_hit_tokens", "prompt_cache_miss_tokens", "completion_tokens"}) {
         for (const auto& value : invalid_counts) {
             auto invalid = chat_usage;
             invalid[field] = value;
-            providers::ParseError warning {};
-            check_usage(providers::TokenUsage::from_chat_completions_usage(invalid, &warning), 10, 25,
+            cost::UsageError warning {};
+            check_usage(cost::from_chat_completions_usage(invalid, &warning), 10, 25,
                 std::string_view(field) == "completion_tokens" ? 0 : 16);
             assert(warning.field == field);
         }
         auto missing = chat_usage;
         missing.erase(field);
-        check_usage(providers::TokenUsage::from_chat_completions_usage(missing), 10, 25,
+        check_usage(cost::from_chat_completions_usage(missing), 10, 25,
             std::string_view(field) == "completion_tokens" ? 0 : 16);
     }
     // An explicit hit count wins over the nested cached count.
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_cache_hit_tokens", 0},
         {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 10}}}}), 0, 35, 0);
-    auto null_writes = providers::TokenUsage::from_responses_usage({
+    auto null_writes = cost::from_responses_usage({
         {"input_tokens", 35}, {"input_tokens_details", SJSON::JSObject {{"cached_tokens", 10}, {"cache_write_tokens", SJSON::JSNull {}}}}});
     check_usage(null_writes, 10, 25, 0);
-    auto go_flash_usage = providers::TokenUsage::from_chat_completions_usage({
+    auto go_flash_usage = cost::from_chat_completions_usage({
         {"prompt_tokens", 211852}, {"completion_tokens", 139},
         {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 2688}, {"cache_write_tokens", SJSON::JSNull {}}}}});
     check_usage(go_flash_usage, 2688, 209164, 139);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 36}}}}), 0, 35, 0);
     for (const auto& field : {"input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens", "output_tokens"}) {
         for (const auto& value : invalid_counts) {
             auto invalid = anthropic_usage;
             invalid[field] = value;
-            providers::ParseError warning {};
-            check_usage(providers::TokenUsage::from_anthropic_usage(invalid, &warning),
+            cost::UsageError warning {};
+            check_usage(cost::from_anthropic_usage(invalid, &warning),
                 std::string_view(field) == "cache_read_input_tokens" ? 0 : 10,
                 (std::string_view(field) == "input_tokens" ? 0 : 20) + (std::string_view(field) == "cache_creation_input_tokens" ? 0 : 5),
                 std::string_view(field) == "output_tokens" ? 0 : 16,
@@ -264,46 +272,46 @@ int main() {
         }
         auto missing = anthropic_usage;
         missing.erase(field);
-        check_usage(providers::TokenUsage::from_anthropic_usage(missing),
+        check_usage(cost::from_anthropic_usage(missing),
             std::string_view(field) == "cache_read_input_tokens" ? 0 : 10,
             (std::string_view(field) == "input_tokens" ? 0 : 20)
                 + (std::string_view(field) == "cache_creation_input_tokens" ? 0 : 5),
             std::string_view(field) == "output_tokens" ? 0 : 16,
             std::string_view(field) == "cache_creation_input_tokens" ? 0 : 5);
     }
-    check_usage(providers::TokenUsage::from_anthropic_usage({{"input_tokens", 9007199254740991.0}, {"output_tokens", 0}}), 0, 9007199254740991ULL, 0);
+    check_usage(cost::from_anthropic_usage({{"input_tokens", 9007199254740991.0}, {"output_tokens", 0}}), 0, 9007199254740991ULL, 0);
 
     // Ordinary OpenAI prompts must not become free just because DeepSeek's
     // explicit cache-miss field is absent.
-    check_usage(providers::TokenUsage::from_chat_completions_usage({{"prompt_tokens", 35}, {"completion_tokens", 16}}), 0, 35, 16);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({{"prompt_tokens", 35}, {"completion_tokens", 16}}), 0, 35, 16);
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 10}}},
         {"completion_tokens", 16}}), 10, 25, 16);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_cache_hit_tokens", 10}}), 10, 25, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_cache_miss_tokens", 25}}), 10, 25, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {}}}), 0, 35, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSNull {}}}), 0, 35, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 36}}}}), 0, 35, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_cache_hit_tokens", 10},
         {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 9}}}}), 10, 25, 0);
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_cache_miss_tokens", 24},
         {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", 10}}}}), 11, 24, 0);
     for (const auto& invalid : invalid_counts) {
-        check_usage(providers::TokenUsage::from_chat_completions_usage({
+        check_usage(cost::from_chat_completions_usage({
             {"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSObject {{"cached_tokens", invalid}}}}), 0, 35, 0);
         if (!invalid.is_null()) {
-            check_usage(providers::TokenUsage::from_chat_completions_usage({
+            check_usage(cost::from_chat_completions_usage({
                 {"prompt_tokens", 35}, {"prompt_tokens_details", invalid}}), 0, 35, 0);
         }
     }
-    check_usage(providers::TokenUsage::from_chat_completions_usage({
+    check_usage(cost::from_chat_completions_usage({
         {"prompt_tokens", 35}, {"prompt_tokens_details", SJSON::JSArray {}}}), 0, 35, 0);
 
     // Direct pricing treats cache writes as ordinary input.
@@ -333,7 +341,7 @@ int main() {
              "deepseek-v4-flash-vision-exp",
          }) {
         assert(!calculate_cost("opencode-go", retired_model, {0, 35, 15, 0}, off_peak));
-        assert(!resolvable(configuration, "opencode-go/" + std::string(retired_model)));
+        assert(!providers::resolve(configuration, "opencode-go/" + std::string(retired_model)));
     }
 
     // Cache writes use their own rate without also charging the input rate.
@@ -390,9 +398,18 @@ int main() {
     check_cost("opencode-go", "minimax-m3.1-flash", {100, 205, 1000, 5}, off_peak, 316125, plus_configuration);
     check_cost("opencode-go", "kimi-k3.1-pro", {100, 205, 1000, 5}, off_peak, 1738334);
     check_cost("opencode-go", "kimi-k3.1-pro", {100, 205, 1000, 5}, off_peak, 3476667, plus_configuration);
-    assert(!resolvable(configuration, "opencode-go/minimax-m3.1-flash-free"));
-    assert(!resolvable(configuration, "opencode-go/space-bunny"));
+    assert(!providers::resolve(configuration, "opencode-go/minimax-m3.1-flash-free"));
+    assert(!providers::resolve(configuration, "opencode-go/space-bunny"));
+    assert(!calculate_cost("opencode-go", "longcat-2.5-preview-free", {maximum, 0, maximum, 0}, peak));
+
     check_cost("opencode-go", "glm-5.3", {0, 0, 0, 0}, peak, 0);
+    check_cost("deepseek", "deepseek-flash", {maximum / 3, 0, 0, 0}, off_peak, maximum);
+
+    // Large intermediate sums must not overflow when the final cost still fits.
+    check_cost("opencode-go", "mimo-v2.6-pro", {maximum / 4, 0, 0, 0}, off_peak, 11144907877866187433ULL);
+    assert(!calculate_cost("opencode-go", "glm-5.3", {0, maximum, maximum, 0}, off_peak));
+    assert(!calculate_cost("opencode-go", "mimo-v2.6-pro", {maximum, 1, 0, 0}, off_peak));
+    assert(!calculate_cost("deepseek", "deepseek-flash", {0, 1, 0, 2}, off_peak));
     assert(!calculate_cost("opencode-go", "longcat-2.5-preview-free", {0, 1, 0, 2}, off_peak));
     assert(!calculate_cost("unknown", "glm-5.3", {0, 0, 0, 0}, off_peak));
     assert(!calculate_cost("opencode-go", "unknown", {0, 0, 0, 0}, off_peak));
@@ -409,31 +426,37 @@ int main() {
 
     // The same upstream name can be different products; never silently choose
     // a subscription or provider for an unqualified model.
-    std::string_view resolved;
-    auto direct_provider = providers::resolve_provider(configuration, "deepseek-v4-pro", resolved);
-    auto direct_qualified_provider = providers::resolve_provider(configuration, "deepseek/deepseek-v4-pro", resolved);
-    auto go_provider = providers::resolve_provider(configuration, "opencode-go/deepseek-v4-pro", resolved);
-    assert(direct_provider && direct_qualified_provider && go_provider);
-    assert(direct_provider->definition().name == "deepseek");
-    assert(direct_qualified_provider->definition().name == "deepseek");
-    assert(go_provider->definition().name == "opencode-go");
-    assert(direct_provider->supports_model("deepseek-v4-pro"));
-    assert(go_provider->supports_model("deepseek-v4-pro"));
-    auto openai_provider = providers::resolve_provider(configuration, "openai/gpt-4.1-mini", resolved);
-    assert(openai_provider && openai_provider->supports_model("gpt-4.1-mini"));
+    auto direct = providers::resolve(configuration, "deepseek-v4-pro");
+    auto direct_qualified = providers::resolve(configuration, "deepseek/deepseek-v4-pro");
+    auto go = providers::resolve(configuration, "opencode-go/deepseek-v4-pro");
+    assert(direct && direct_qualified && go);
+    assert(direct.provider->definition().name == "deepseek");
+    assert(direct_qualified.provider->definition().name == "deepseek");
+    assert(go.provider->definition().name == "opencode-go");
+    assert(direct.model->name == "deepseek-v4-pro");
+    assert(direct_qualified.model->name == "deepseek-v4-pro");
+    assert(go.model->name == "deepseek-v4-pro");
+    assert(direct.model->supports(providers::PROTOCOL_CHAT_COMPLETIONS));
+    assert(direct.model->supports(providers::PROTOCOL_ANTHROPIC_MESSAGES));
 
-    assert(!resolvable(configuration, "glm-5.3"));
-    assert(!resolvable(configuration, "gpt-4.1-mini"));
-    assert(!resolvable(configuration, "opencode-go/"));
-    assert(!resolvable(configuration, "deepseek/glm-5.3"));
-    assert(!resolvable(configuration, "unknown/deepseek-v4-pro"));
+    auto openai = providers::resolve(configuration, "openai/gpt-4.1-mini");
+    assert(openai);
+    assert(openai.model->supports(providers::PROTOCOL_CHAT_COMPLETIONS));
+    assert(!openai.model->supports(providers::PROTOCOL_ANTHROPIC_MESSAGES));
+
+    assert(!providers::resolve(configuration, "glm-5.3"));
+    assert(!providers::resolve(configuration, "gpt-4.1-mini"));
+    assert(!providers::resolve(configuration, "opencode-go/"));
+    assert(!providers::resolve(configuration, "opencode-go/glm-5.3/extra"));
+    assert(!providers::resolve(configuration, "deepseek/glm-5.3"));
+    assert(!providers::resolve(configuration, "unknown/deepseek-v4-pro"));
 
     // Reordering configured providers must not change routing or pricing.
     auto reordered = make_configuration();
     std::swap(reordered.front(), reordered.back());
-    std::string_view reordered_model;
-    auto reordered_direct = providers::resolve_provider(reordered, "deepseek-v4-pro", reordered_model);
-    assert(reordered_direct && reordered_direct->definition().name == "deepseek");
+    auto reordered_direct = providers::resolve(reordered, "deepseek-v4-pro");
+    assert(reordered_direct);
+    assert(reordered_direct.provider->definition().name == "deepseek");
     check_cost("deepseek", "deepseek-v4-pro", {0, 35, 15, 0}, off_peak, 52800, reordered);
     check_cost("opencode-go", "deepseek-v4-pro", {0, 35, 15, 0}, off_peak, 35200, reordered);
     check_cost("openai", "gpt-4.1-mini", {10, 25, 16, 0}, off_peak, 36600, reordered);

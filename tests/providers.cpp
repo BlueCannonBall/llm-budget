@@ -3,7 +3,7 @@
 #include <type_traits>
 
 int main() {
-    auto configured = providers::init({
+    auto configured = providers::configure({
         {"deepseek", "test-deepseek"},
         {"openai", "test-openai"},
         {"opencode-go", SJSON::JSObject {
@@ -12,9 +12,16 @@ int main() {
         }},
     });
 
-    std::string_view model;
-    const auto* direct = providers::resolve_provider(configured, "deepseek-flash", model);
-    assert(direct && direct->definition().name == "deepseek" && model == "deepseek-flash" && direct->supports_model(model));
+    providers::ResolvedModel empty;
+    assert(!empty);
+    assert(empty.provider == nullptr);
+    assert(empty.model == nullptr);
+
+    auto direct = providers::resolve(configured, "deepseek-flash");
+    static_assert(std::is_same_v<decltype(direct), providers::ResolvedModel>);
+    assert(direct);
+    assert(direct.provider->definition().name == "deepseek");
+    assert(direct.model->name == "deepseek-flash");
 
     for (std::string_view name : {
              "unknown/deepseek-flash",
@@ -22,9 +29,10 @@ int main() {
              "opencode-go/",
              "gpt-4.1-mini",
          }) {
-        std::string_view unresolved_model;
-        const auto* unresolved = providers::resolve_provider(configured, name, unresolved_model);
-        assert(!unresolved || !unresolved->supports_model(unresolved_model));
+        auto unresolved = providers::resolve(configured, name);
+        assert(!unresolved);
+        assert(unresolved.provider == nullptr);
+        assert(unresolved.model == nullptr);
     }
 
     for (std::string_view name : {
@@ -32,9 +40,8 @@ int main() {
              "openai/gpt-4.1-mini",
              "opencode-go/gpt-5.6-luna",
          }) {
-        std::string_view selected_model;
-        const auto* provider = providers::resolve_provider(configured, name, selected_model);
-        assert(provider && provider->supports_model(selected_model));
+        auto selection = providers::resolve(configured, name);
+        assert(selection);
 
         for (auto protocol : {
                  providers::PROTOCOL_CHAT_COMPLETIONS,
@@ -42,19 +49,14 @@ int main() {
                  providers::PROTOCOL_ANTHROPIC_MESSAGES,
                  providers::PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE,
              }) {
-            const auto& definition = provider->definition();
-            std::string_view base_url = protocol == providers::PROTOCOL_CHAT_COMPLETIONS ? definition.chat_completions_base_url
-                : protocol == providers::PROTOCOL_RESPONSES ? definition.responses_base_url
-                : protocol == providers::PROTOCOL_ANTHROPIC_MESSAGES ? definition.anthropic_messages_base_url
-                : definition.google_generative_language_base_url;
-            if (base_url.empty()) {
+            if (!selection.model->supports(protocol)) {
                 continue;
             }
 
             pw::Headers inbound_headers;
             pw::Headers outbound_headers;
             SJSON::JSObject body;
-            auto error = provider->prepare_request(
+            auto error = selection.provider->prepare_request(
                 protocol, inbound_headers, outbound_headers, body, "alice");
             static_assert(std::is_same_v<decltype(error), std::string_view>);
             assert(error.empty());
@@ -71,13 +73,13 @@ int main() {
                     {"functionDeclarations", SJSON::JSArray {function_declaration}},
                 };
                 body["tools"] = SJSON::JSArray {function_tool};
-                assert(provider->prepare_request(
+                assert(selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
 
                 body["tools"] = SJSON::JSArray {
                     SJSON::JSObject {{"googleSearch", SJSON::JSObject {}}},
                 };
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
 
                 body["tools"] = SJSON::JSArray {
@@ -86,13 +88,13 @@ int main() {
                         {"codeExecution", SJSON::JSObject {}},
                     },
                 };
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
 
                 body["tools"] = SJSON::JSArray {
                     SJSON::JSObject {{"functionDeclarations", "invalid"}},
                 };
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
 
                 body["tools"] = SJSON::JSArray {
@@ -100,36 +102,36 @@ int main() {
                         SJSON::JSObject {{"parameters", SJSON::JSObject {}}},
                     }}},
                 };
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
 
                 body["tools"] = SJSON::JSArray {
                     SJSON::JSObject {{"functionDeclarations", SJSON::JSArray {"invalid"}}},
                 };
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
 
                 body["tools"] = SJSON::JSArray {function_tool};
                 body["cachedContent"] = "cachedContents/one";
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
                 body["cachedContent"] = "";
-                assert(provider->prepare_request(
+                assert(selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
                 body.erase("cachedContent");
 
                 body["generationConfig"] = SJSON::JSObject {
                     {"responseModalities", SJSON::JSArray {"TEXT"}},
                 };
-                assert(provider->prepare_request(
+                assert(selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
                 body["generationConfig"] = SJSON::JSObject {
                     {"responseModalities", SJSON::JSArray {"TEXT", "IMAGE"}},
                 };
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
                 body["generationConfig"] = SJSON::JSObject {{"responseModalities", "TEXT"}};
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
 
                 continue;
@@ -138,7 +140,7 @@ int main() {
             body["tools"] = SJSON::JSArray {
                 SJSON::JSObject {{"type", "web_search"}},
             };
-            error = provider->prepare_request(
+            error = selection.provider->prepare_request(
                 protocol, inbound_headers, outbound_headers, body, "alice");
             assert(!error.empty());
 
@@ -155,7 +157,7 @@ int main() {
                 }},
             };
             body["tools"] = SJSON::JSArray {namespace_tool};
-            error = provider->prepare_request(
+            error = selection.provider->prepare_request(
                 protocol, inbound_headers, outbound_headers, body, "alice");
             if (protocol == providers::PROTOCOL_ANTHROPIC_MESSAGES) {
                 assert(!error.empty());
@@ -169,13 +171,13 @@ int main() {
                         {"tools", SJSON::JSArray {SJSON::JSObject {{"type", "web_search"}}}},
                     },
                 };
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
 
                 body["tools"] = SJSON::JSArray {
                     SJSON::JSObject {{"type", "namespace"}, {"name", "missing_tools"}},
                 };
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
 
                 SJSON::JSObject nested_tool {{"type", "function"}, {"name", "leaf"}};
@@ -187,7 +189,7 @@ int main() {
                     };
                 }
                 body["tools"] = SJSON::JSArray {nested_tool};
-                assert(!provider->prepare_request(
+                assert(!selection.provider->prepare_request(
                     protocol, inbound_headers, outbound_headers, body, "alice").empty());
             }
         }
@@ -195,12 +197,23 @@ int main() {
 
     for (std::string_view name : {
              "deepseek/deepseek-flash",
+             "openai/gpt-4.1-mini",
+             "openai/gpt-6.1-sol",
+         }) {
+        auto selection = providers::resolve(configured, name);
+        assert(selection);
+        assert(!selection.model->supports(providers::PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE));
+    }
+    assert(providers::resolve(configured, "opencode-go/gemini-4-argon").model->supports(
+        providers::PROTOCOL_GOOGLE_GENERATIVE_LANGUAGE));
+
+    for (std::string_view name : {
+             "deepseek/deepseek-flash",
              "openai/gpt-6.1-sol",
              "opencode-go/gpt-5.6-luna",
          }) {
-        std::string_view selected_model;
-        const auto* provider = providers::resolve_provider(configured, name, selected_model);
-        assert(provider && provider->supports_model(selected_model));
+        auto selection = providers::resolve(configured, name);
+        assert(selection);
         pw::Headers inbound_headers;
         pw::Headers outbound_headers;
 
@@ -208,7 +221,7 @@ int main() {
             {"prompt_cache_options", SJSON::JSObject {{"mode", "implicit"}}},
             {"input", "plain text"},
         };
-        assert(provider->prepare_request(
+        assert(selection.provider->prepare_request(
             providers::PROTOCOL_RESPONSES, inbound_headers, outbound_headers, default_options, "alice").empty());
         assert(default_options.at("prompt_cache_options").object().at("ttl").string() == "30m");
         assert(default_options.at("prompt_cache_options").object().at("mode").string() == "implicit");
@@ -218,7 +231,7 @@ int main() {
             {"prompt_cache_retention", "24h"},
             {"messages", SJSON::JSArray {}},
         };
-        assert(provider->prepare_request(
+        assert(selection.provider->prepare_request(
             providers::PROTOCOL_CHAT_COMPLETIONS, inbound_headers, outbound_headers, legacy, "alice").empty());
         assert(legacy.at("prompt_cache_retention").string() == "24h");
         assert(!legacy.contains("prompt_cache_options"));
@@ -250,7 +263,7 @@ int main() {
                     },
                 }},
             };
-            auto error = provider->prepare_request(
+            auto error = selection.provider->prepare_request(
                 providers::PROTOCOL_RESPONSES, inbound_headers, outbound_headers, body, "alice");
             assert(error.empty());
             const auto& options = body.at("prompt_cache_options").object();
@@ -277,7 +290,7 @@ int main() {
             body["input"] = SJSON::JSArray {
                 SJSON::JSObject {{"role", "user"}, {"content", content}},
             };
-            error = provider->prepare_request(
+            error = selection.provider->prepare_request(
                 providers::PROTOCOL_RESPONSES, inbound_headers, outbound_headers, body, "alice");
             assert(error.empty());
             assert(!body.contains("prompt_cache_options"));
