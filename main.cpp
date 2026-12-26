@@ -836,7 +836,9 @@ int main(int argc, char** argv) {
                                 for (const auto& [field, value] : usage_it->second.object()) {
                                     current_usage.object()[field] = value;
                                 }
-                                record_request_cost(current_usage, user, request_id, *provider, model, PROTOCOL_ANTHROPIC_MESSAGES);
+                                if (event.type == "message_delta") {
+                                    record_request_cost(current_usage, user, request_id, *provider, model, PROTOCOL_ANTHROPIC_MESSAGES);
+                                }
                             }
 
                             return true;

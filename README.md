@@ -97,7 +97,7 @@ Request preparation:
 There is no local token-rate pricing table. Costs come from the inbound response:
 
 - **OpenCode Go**: `usage.opencode.allowance` (meter units; converted to the
-  subscription share using the plan price and the `$60` meter scale), or
+  subscription share using the plan price and the `$60` meter scale), otherwise
   `usage.cost` when a balance charge is reported. Go reports these on the final
   usage event for streamed responses.
 - **Surplus Intelligence**: `usage.buyer_cost_micro`, an integer in micro-USD

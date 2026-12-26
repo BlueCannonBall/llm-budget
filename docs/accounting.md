@@ -7,8 +7,8 @@ not estimate token prices from a local rate table.
   response. The value is in Go meter units: `list_cost × $60 ÷ model allowance`.
   The proxy converts it to the user's allocated subscription cost:
   `allowance × plan_price / $60`, where plan price is `$10` for `go` and `$40`
-  for `go-plus`. If a positive `usage.cost` is reported (a balance charge), that
-  dollar amount is recorded directly. Free models with zero cost record zero.
+  for `go-plus`. When `usage.opencode.allowance` is absent, `usage.cost` (a
+  balance charge, or zero for a free model) is recorded directly.
 - Surplus Intelligence reports `usage.buyer_cost_micro` as an integer number of
   micro-USD. It is converted exactly at `1,000` nanodollars per micro-USD.
   Missing or malformed values leave the request cost unset and log a warning.

@@ -1,6 +1,15 @@
 #include "provider_registry.hpp"
 #include <cassert>
 
+static int64_t cost_from_allowance(const providers::Provider& provider, double allowance, double cost = 0.0) {
+    auto result = provider.cost_from_usage(SJSON::JSObject {
+        {"cost", cost},
+        {"opencode", SJSON::JSObject {{"allowance", allowance}}},
+    });
+    assert(result);
+    return *result;
+}
+
 int main() {
     auto provider_set = providers::init({
         {"opencode-go", SJSON::JSObject {{"api_key", "test-go"}, {"plan", "go"}}},
@@ -49,7 +58,35 @@ int main() {
     assert(balance_cost && *balance_cost == 250'000'000);
 
     auto go_missing = go->cost_from_usage(SJSON::JSObject {});
-    assert(!go_missing);
+    assert(!go_missing && go_missing.error() == "missing opencode.allowance and cost");
+
+    assert(cost_from_allowance(*go, 0.0) == 0);
+    assert(cost_from_allowance(*go, 60.0) == 10'000'000'000);
+    assert(cost_from_allowance(*go, 0.0042) == 700'000);
+
+    // Same values as the removed manual catalog calculation, rounded to the
+    // nearest nanodollar.
+    assert(cost_from_allowance(*go, 0.00000855) == 1425);
+    assert(cost_from_allowance(*go, 0.0000171) == 2850);
+    assert(cost_from_allowance(*go, 1.45e-8) == 2);
+    assert(cost_from_allowance(*go, 2.8e-9) == 0);
+
+    auto free_cost = go->cost_from_usage(SJSON::JSObject {{"cost", 0.0}});
+    assert(free_cost && *free_cost == 0);
+
+    auto bad_allowance = go->cost_from_usage(SJSON::JSObject {{"opencode", SJSON::JSObject {{"allowance", "6"}}}});
+    assert(!bad_allowance && bad_allowance.error() == "invalid opencode.allowance");
+    auto negative_allowance = go->cost_from_usage(SJSON::JSObject {{"opencode", SJSON::JSObject {{"allowance", -1.0}}}});
+    assert(!negative_allowance && negative_allowance.error() == "invalid opencode.allowance");
+    auto overflow_allowance = go->cost_from_usage(SJSON::JSObject {{"opencode", SJSON::JSObject {{"allowance", 1e30}}}});
+    assert(!overflow_allowance && overflow_allowance.error() == "opencode.allowance exceeds range");
+
+    auto bad_cost = go->cost_from_usage(SJSON::JSObject {{"cost", "0.25"}});
+    assert(!bad_cost && bad_cost.error() == "invalid cost");
+    auto negative_cost = go->cost_from_usage(SJSON::JSObject {{"cost", -0.01}});
+    assert(!negative_cost && negative_cost.error() == "invalid cost");
+    auto overflow_cost = go->cost_from_usage(SJSON::JSObject {{"cost", 1e30}});
+    assert(!overflow_cost && overflow_cost.error() == "cost exceeds range");
 
     auto plus_provider_set = providers::init({
         {"opencode-go", SJSON::JSObject {{"api_key", "test-go"}, {"plan", "go-plus"}}},
@@ -57,6 +94,9 @@ int main() {
     const auto* go_plus = providers::resolve(plus_provider_set, "opencode-go/glm-5.3", model);
     auto plus_cost = go_plus->cost_from_usage(go_usage);
     assert(plus_cost && *plus_cost == 4'000'000'000);
+    assert(cost_from_allowance(*go_plus, 60.0) == 40'000'000'000);
+    assert(cost_from_allowance(*go_plus, 0.000004275) == 2850);
+    assert(cost_from_allowance(*go_plus, 0.00000855) == 5700);
 
     SJSON::JSObject surplus_usage {{"buyer_cost_micro", 1250.0}};
     auto surplus_cost = surplus->cost_from_usage(surplus_usage);
@@ -64,8 +104,13 @@ int main() {
 
     for (double bad : {-1.0, 1.5, 9007199254740992.0}) {
         SJSON::JSObject invalid {{"buyer_cost_micro", bad}};
-        assert(!surplus->cost_from_usage(invalid));
+        auto amount = surplus->cost_from_usage(invalid);
+        assert(!amount && amount.error() == "invalid buyer_cost_micro");
     }
-    assert(!surplus->cost_from_usage(SJSON::JSObject {}));
+    SJSON::JSObject invalid_surplus_type {{"buyer_cost_micro", "1250"}};
+    auto surplus_invalid_type = surplus->cost_from_usage(invalid_surplus_type);
+    assert(!surplus_invalid_type && surplus_invalid_type.error() == "invalid buyer_cost_micro");
+    auto surplus_missing = surplus->cost_from_usage(SJSON::JSObject {});
+    assert(!surplus_missing && surplus_missing.error() == "missing buyer_cost_micro");
     return 0;
 }
