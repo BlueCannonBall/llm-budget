@@ -22,6 +22,19 @@ namespace providers {
             }
         }
 
+        std::expected<void, std::string_view> prepare_req(Protocol protocol, const pw::Headers& inbound_headers, pw::Headers& outbound_headers, SJSON::JSObject& body) const override {
+            if (auto result = Provider::prepare_req(protocol, inbound_headers, outbound_headers, body);
+                !result) {
+                return result;
+            }
+
+            if (auto min_discount_it = inbound_headers.find("X-Min-Discount"); min_discount_it != inbound_headers.end()) {
+                outbound_headers["X-Min-Discount"] = min_discount_it->second;
+            }
+
+            return {};
+        }
+
         std::expected<int64_t, CostError> cost_from_usage(const SJSON::JSObject& usage) const override {
             if (auto buyer_cost_micro_it = usage.find("buyer_cost_micro"); buyer_cost_micro_it == usage.end()) {
                 return std::unexpected("missing buyer_cost_micro");
