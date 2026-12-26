@@ -20,7 +20,7 @@ with socket.socket() as available_port:
 
 with tempfile.TemporaryDirectory() as directory:
     shutil.copytree(pathlib.Path(__file__).resolve().parents[1] / "web", pathlib.Path(directory, "web"))
-    pathlib.Path(directory, "keys.json").write_text('{"deepseek":"dummy","openai":"dummy"}')
+    pathlib.Path(directory, "keys.json").write_text('{"opencode-go":{"api_key":"dummy","plan":"go"}}')
     created = subprocess.run(
         [binary, "user", "add", "alice", "--five-hour-limit", "1", "--weekly-limit", "1"],
         cwd=directory, text=True, capture_output=True, check=True,
@@ -61,7 +61,7 @@ with tempfile.TemporaryDirectory() as directory:
                 headers = {"Content-Type": "application/json"}
                 headers["x-api-key" if route == "/v1/messages" else "Authorization"] = key if route == "/v1/messages" else "Bearer " + key
                 before_ms = time.time_ns() // 1_000_000
-                body = {"model": "openai/gpt-4.1-mini", "input": "local prompt"} if route == "/responses" else {"model": "deepseek-flash", "messages": []}
+                body = {"model": "opencode-go/test-model", "input": "local prompt"} if route == "/responses" else {"model": "opencode-go/test-model", "messages": []}
                 connection.request("POST", route, json.dumps(body), headers)
                 response = connection.getresponse()
                 body = response.read()
@@ -81,7 +81,7 @@ with tempfile.TemporaryDirectory() as directory:
                 assert db.execute("SELECT COUNT(*) FROM requests").fetchone() == (1,)
 
         # Provider selection must fail locally when its upstream key is absent.
-        for model in ("opencode-go/glm-5.3-flash",):
+        for model in ("surplus-intelligence/test-model",):
             connection = http.client.HTTPConnection("127.0.0.1", 8787, timeout=5)
             connection.request("POST", "/chat/completions", json.dumps({"model": model, "messages": []}),
                                {"Content-Type": "application/json", "Authorization": "Bearer " + key})
