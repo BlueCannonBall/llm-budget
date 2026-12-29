@@ -62,14 +62,18 @@ int main() {
     source.init(":memory:");
     source.exec("CREATE TABLE newly_opened (value INTEGER)");
 
-    sqlite::Statement text_query(source, "SELECT ?1, ?2");
+    sqlite::Statement text_query(source, "SELECT ?1, ?2, ?3, ?4");
     std::string text_with_null("a\0b", 3);
     text_query.bind(text_with_null, 1);
-    text_query.bind(pn::StringView(text_with_null), 2);
-    auto text_rows = text_query.exec<sqlite::Text, sqlite::Text>();
+    text_query.bind(std::string_view(text_with_null), 2);
+    text_query.bind(std::string_view {}, 3);
+    text_query.bind(std::string_view("abcdef").substr(1, 3), 4);
+    auto text_rows = text_query.exec<sqlite::Text, sqlite::Text, sqlite::Text, sqlite::Text>();
     assert(text_rows.size() == 1);
     assert(std::get<0>(text_rows[0]) == text_with_null);
     assert(std::get<1>(text_rows[0]) == text_with_null);
+    assert(std::get<2>(text_rows[0]).empty());
+    assert(std::get<3>(text_rows[0]) == "bcd");
     bool length_rejected = false;
     try {
         (void) sqlite::detail::checked_size(static_cast<size_t>(std::numeric_limits<int>::max()) + 1);

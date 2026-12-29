@@ -25,7 +25,7 @@ int main() {
         INSERT INTO users (name, api_key_hash, five_hour_limit_nanodollars, weekly_limit_nanodollars)
         VALUES (?, ?, 100, 200)
     )");
-    insert.bind(std::string("test-user"), 1);
+    insert.bind("test-user", 1);
     insert.bind(hash, 2);
     insert.exec_void();
 

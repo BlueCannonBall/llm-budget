@@ -1,13 +1,13 @@
 #ifndef SQLITE_HPP_
 #define SQLITE_HPP_
 
-#include "Polyweb/Polynet/string.hpp"
 #include <generator>
 #include <limits>
 #include <optional>
 #include <sqlite3.h>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -42,7 +42,7 @@ namespace sqlite {
 
     public:
         Connection() = default;
-        Connection(pn::StringView filename, int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX) {
+        Connection(const std::string& filename, int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX) {
             init(filename, flags);
         }
         Connection(Connection&& conn) noexcept:
@@ -64,7 +64,7 @@ namespace sqlite {
             if (raw_conn) sqlite3_close_v2(raw_conn);
         }
 
-        void init(pn::StringView filename, int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX) {
+        void init(const std::string& filename, int flags = SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX) {
             if (raw_conn) {
                 if (int result = sqlite3_close(raw_conn); result != SQLITE_OK) {
                     throw Error(detail::errstr(result));
@@ -86,13 +86,13 @@ namespace sqlite {
             return sqlite3_errmsg(raw_conn);
         }
 
-        void exec(pn::StringView sql) {
+        void exec(const std::string& sql) {
             if (int result = sqlite3_exec(raw_conn, sql.c_str(), nullptr, nullptr, nullptr); result != SQLITE_OK) {
                 throw Error(detail::errstr(result));
             }
         }
 
-        void exec_nothrow(pn::StringView sql) noexcept {
+        void exec_nothrow(const std::string& sql) noexcept {
             sqlite3_exec(raw_conn, sql.c_str(), nullptr, nullptr, nullptr);
         }
     };
@@ -164,7 +164,7 @@ namespace sqlite {
 
     public:
         Statement() = default;
-        Statement(const Connection& conn, pn::StringView sql) {
+        Statement(const Connection& conn, std::string_view sql) {
             init(conn, sql);
         }
         Statement(Statement&& stmt) {
@@ -183,10 +183,10 @@ namespace sqlite {
             sqlite3_finalize(raw_stmt);
         }
 
-        void init(const Connection& conn, pn::StringView sql) {
+        void init(const Connection& conn, std::string_view sql) {
             sqlite3_finalize(raw_stmt);
 
-            if (int result = sqlite3_prepare_v2(conn.raw_conn, sql.c_str(), detail::checked_size(sql.size()), &raw_stmt, nullptr); result != SQLITE_OK) {
+            if (int result = sqlite3_prepare_v2(conn.raw_conn, sql.data() ? sql.data() : "", detail::checked_size(sql.size()), &raw_stmt, nullptr); result != SQLITE_OK) {
                 throw Error(detail::errstr(result));
             }
         }
@@ -215,14 +215,9 @@ namespace sqlite {
             }
         }
 
-        void bind(const Text& value, size_t index) {
-            if (int result = sqlite3_bind_text(raw_stmt, index, value.c_str(), detail::checked_size(value.size()), SQLITE_TRANSIENT); result != SQLITE_OK) {
-                throw Error(detail::errstr(result));
-            }
-        }
-
-        void bind(pn::StringView value, size_t index) {
-            if (int result = sqlite3_bind_text(raw_stmt, index, value.c_str(), detail::checked_size(value.size()), SQLITE_TRANSIENT); result != SQLITE_OK) {
+        void bind(std::string_view value, size_t index) {
+            // sqlite3_bind_text binds SQL NULL when given a null pointer, even with size 0.
+            if (int result = sqlite3_bind_text(raw_stmt, index, value.data() ? value.data() : "", detail::checked_size(value.size()), SQLITE_TRANSIENT); result != SQLITE_OK) {
                 throw Error(detail::errstr(result));
             }
         }
