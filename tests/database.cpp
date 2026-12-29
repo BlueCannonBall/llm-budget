@@ -101,85 +101,86 @@ int main() {
     }
     assert(rejected);
 
-    sqlite::Statement request_row(db, "SELECT state, cost_nanodollars FROM requests WHERE id = ?");
-    auto check_request = [&](request_id_t id, const std::string& state, std::optional<sqlite::Int64> cost) {
+    sqlite::Statement request_row(db, "SELECT state, cost_nanodollars, provider, model FROM requests WHERE id = ?");
+    auto check_request = [&](request_id_t id, const std::string& state, std::optional<sqlite::Int64> cost, const std::string& provider, const std::string& model) {
         request_row.bind((sqlite::Int64) id, 1);
-        auto [actual_state, actual_cost] = request_row.exec<std::string, std::optional<sqlite::Int64>>().at(0);
+        auto [actual_state, actual_cost, actual_provider, actual_model] = request_row.exec<std::string, std::optional<sqlite::Int64>, std::optional<std::string>, std::optional<std::string>>().at(0);
         assert(actual_state == state && actual_cost == cost);
+        assert(actual_provider == provider && actual_model == model);
     };
 
     UsageLimits usage_limits;
-    auto request_id = database::begin_request(1, usage_limits).value();
+    auto request_id = database::begin_request(1, usage_limits, "opencode-go", "glm-5.3").value();
     assert(usage_limits.five_hour_limit_nanodollars == 100 && usage_limits.weekly_limit_nanodollars == 200);
-    check_request(request_id, "in_flight", std::nullopt);
+    check_request(request_id, "in_flight", std::nullopt, "opencode-go", "glm-5.3");
     database::update_request(request_id, 8);
-    check_request(request_id, "in_flight", 8);
+    check_request(request_id, "in_flight", 8, "opencode-go", "glm-5.3");
     database::end_request(request_id, REQUEST_STATE_INTERRUPTED, std::nullopt);
-    check_request(request_id, "interrupted", 8);
+    check_request(request_id, "interrupted", 8, "opencode-go", "glm-5.3");
     database::end_request(request_id, REQUEST_STATE_COMPLETED, 0);
-    check_request(request_id, "completed", 0);
+    check_request(request_id, "completed", 0, "opencode-go", "glm-5.3");
 
-    auto unknown_request = database::begin_request(1, usage_limits).value();
+    auto unknown_request = database::begin_request(1, usage_limits, "surplus-intelligence", "vendor/model").value();
     database::end_request(unknown_request, REQUEST_STATE_UNKNOWN, std::nullopt);
-    check_request(unknown_request, "unknown", std::nullopt);
+    check_request(unknown_request, "unknown", std::nullopt, "surplus-intelligence", "vendor/model");
 
     std::string limit_key;
     auto zero_limit_user = database::make_user("zero-limit", 0, 100, limit_key);
-    auto zero_limit_result = database::begin_request(zero_limit_user, usage_limits);
+    auto zero_limit_result = database::begin_request(zero_limit_user, usage_limits, "opencode-go", "glm-5.3");
     assert(!zero_limit_result && zero_limit_result.error() == BEGIN_REQUEST_ERROR_FIVE_HOUR_LIMIT);
     assert(!database::get_user(zero_limit_user)->usage_limits.five_hour_window_started_at);
-    auto missing_result = database::begin_request(-1, usage_limits);
+    auto missing_result = database::begin_request(-1, usage_limits, "opencode-go", "glm-5.3");
     assert(!missing_result && missing_result.error() == BEGIN_REQUEST_ERROR_USER_NOT_FOUND);
 
     using namespace std::chrono;
     auto base = system_clock::time_point {milliseconds {1'000'000'000'000}};
 
     auto five_hour_user = database::make_user("five-hour", 10, 100, limit_key);
-    auto five_hour_request = database::begin_request(five_hour_user, usage_limits, base).value();
+    auto five_hour_request = database::begin_request(five_hour_user, usage_limits, "opencode-go", "glm-5.3", base).value();
     assert(usage_limits.five_hour_window_started_at == base);
     assert(usage_limits.weekly_window_started_at == base);
     database::end_request(five_hour_request, REQUEST_STATE_COMPLETED, 10);
-    auto five_hour_denial = database::begin_request(five_hour_user, usage_limits, base + hours {5} - milliseconds {1});
+    auto five_hour_denial = database::begin_request(five_hour_user, usage_limits, "opencode-go", "glm-5.3", base + hours {5} - milliseconds {1});
     assert(!five_hour_denial && five_hour_denial.error() == BEGIN_REQUEST_ERROR_FIVE_HOUR_LIMIT);
     assert(database::get_usage_limits(five_hour_user)->five_hour_window_started_at == base);
-    assert(database::begin_request(five_hour_user, usage_limits, base + hours {5}));
+    assert(database::begin_request(five_hour_user, usage_limits, "opencode-go", "glm-5.3", base + hours {5}));
     assert(database::get_usage_limits(five_hour_user)->five_hour_window_started_at == base + hours {5});
     assert(database::get_usage_limits(five_hour_user)->weekly_window_started_at == base);
 
     auto weekly_user = database::make_user("weekly", 100, 10, limit_key);
-    auto weekly_request = database::begin_request(weekly_user, usage_limits, base).value();
+    auto weekly_request = database::begin_request(weekly_user, usage_limits, "opencode-go", "glm-5.3", base).value();
     database::end_request(weekly_request, REQUEST_STATE_COMPLETED, 10);
-    auto weekly_denial = database::begin_request(weekly_user, usage_limits, base + days {7} - milliseconds {1});
+    auto weekly_denial = database::begin_request(weekly_user, usage_limits, "opencode-go", "glm-5.3", base + days {7} - milliseconds {1});
     assert(!weekly_denial && weekly_denial.error() == BEGIN_REQUEST_ERROR_WEEKLY_LIMIT);
     assert(database::get_usage_limits(weekly_user)->five_hour_window_started_at == base);
     assert(database::get_usage_limits(weekly_user)->weekly_window_started_at == base);
-    assert(database::begin_request(weekly_user, usage_limits, base + days {7}));
+    assert(database::begin_request(weekly_user, usage_limits, "opencode-go", "glm-5.3", base + days {7}));
     assert(database::get_usage_limits(weekly_user)->weekly_window_started_at == base + days {7});
 
     auto both_user = database::make_user("both", 10, 10, limit_key);
-    auto both_request = database::begin_request(both_user, usage_limits, base).value();
+    auto both_request = database::begin_request(both_user, usage_limits, "opencode-go", "glm-5.3", base).value();
     database::update_request(both_request, 10);
     auto both_usage = database::get_user_usage(both_user, base + milliseconds {1}).value();
     assert(both_usage.five_hour_cost_nanodollars == 10 && both_usage.weekly_cost_nanodollars == 10);
     assert(both_usage.limits.five_hour_limit_nanodollars == 10 && both_usage.limits.weekly_limit_nanodollars == 10);
     assert(database::get_user_usage(both_user, base + hours {5})->five_hour_cost_nanodollars == 0);
     assert(database::get_user_usage(both_user, base + hours {5})->weekly_cost_nanodollars == 10);
-    auto both_denial = database::begin_request(both_user, usage_limits, base + milliseconds {1});
+    auto both_denial = database::begin_request(both_user, usage_limits, "opencode-go", "glm-5.3", base + milliseconds {1});
     assert(!both_denial && both_denial.error() == BEGIN_REQUEST_ERROR_BOTH_LIMITS);
     assert(database::get_usage_limits(both_user)->five_hour_window_started_at == base);
     assert(database::get_usage_limits(both_user)->weekly_window_started_at == base);
-    auto weekly_only_denial = database::begin_request(both_user, usage_limits, base + hours {5});
+    auto weekly_only_denial = database::begin_request(both_user, usage_limits, "opencode-go", "glm-5.3", base + hours {5});
     assert(!weekly_only_denial && weekly_only_denial.error() == BEGIN_REQUEST_ERROR_WEEKLY_LIMIT);
     assert(database::get_usage_limits(both_user)->five_hour_window_started_at == base); // The denied reset was rolled back.
-    assert(database::begin_request(both_user, usage_limits, base + days {7}));
+    assert(database::begin_request(both_user, usage_limits, "opencode-go", "glm-5.3", base + days {7}));
     assert(database::get_user_usage(both_user, base + days {7})->weekly_cost_nanodollars == 0);
     assert(!database::get_user_usage(-1, base));
 
     auto pending_user = database::make_user("pending", 10, 10, limit_key);
-    auto pending_request = database::begin_request(pending_user, usage_limits, base).value();
+    auto pending_request = database::begin_request(pending_user, usage_limits, "opencode-go", "glm-5.3", base).value();
     assert(database::get_user_usage(pending_user, base)->five_hour_cost_nanodollars == 0);
-    assert(database::begin_request(pending_user, usage_limits, base + milliseconds {1})); // A NULL cost does not count.
+    assert(database::begin_request(pending_user, usage_limits, "opencode-go", "glm-5.3", base + milliseconds {1})); // A NULL cost does not count.
     database::update_request(pending_request, 10);
-    auto pending_denial = database::begin_request(pending_user, usage_limits, base + milliseconds {2});
+    auto pending_denial = database::begin_request(pending_user, usage_limits, "opencode-go", "glm-5.3", base + milliseconds {2});
     assert(!pending_denial && pending_denial.error() == BEGIN_REQUEST_ERROR_BOTH_LIMITS);
 }

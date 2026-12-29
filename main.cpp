@@ -426,7 +426,7 @@ int main(int argc, char** argv) {
                         };
                         try {
                             UsageLimits usage_limits;
-                            if (!(request_id = database::begin_request(user.id, usage_limits))) {
+                            if (!(request_id = database::begin_request(user.id, usage_limits, definition->name, model))) {
                                 if (auto channel_locked = channel.lock()) {
                                     send_usage_error_resp(*channel_locked, request_id.error(), usage_limits);
                                     channel_locked->send(EndMessage {});
@@ -629,7 +629,7 @@ int main(int argc, char** argv) {
                     };
                     try {
                         UsageLimits usage_limits;
-                        if (!(request_id = database::begin_request(user.id, usage_limits))) {
+                        if (!(request_id = database::begin_request(user.id, usage_limits, definition->name, model))) {
                             if (auto channel_locked = channel.lock()) {
                                 send_usage_error_resp(*channel_locked, request_id.error(), usage_limits);
                                 channel_locked->send(EndMessage {});
@@ -800,7 +800,7 @@ int main(int argc, char** argv) {
                     };
                     try {
                         UsageLimits usage_limits;
-                        if (!(request_id = database::begin_request(user.id, usage_limits))) {
+                        if (!(request_id = database::begin_request(user.id, usage_limits, definition->name, model))) {
                             if (auto channel_locked = channel.lock()) {
                                 send_usage_error_resp(*channel_locked, request_id.error(), usage_limits);
                                 channel_locked->send(EndMessage {});

@@ -6,6 +6,7 @@
 #include <optional>
 #include <stdint.h>
 #include <string>
+#include <string_view>
 #include <vector>
 
 typedef int64_t user_id_t;
@@ -57,7 +58,7 @@ namespace database {
     bool set_usage_limits(user_id_t id, int64_t five_hour_limit_nanodollars, int64_t weekly_limit_nanodollars);
     bool rotate_api_key(user_id_t id, std::string& api_key);
 
-    std::expected<request_id_t, BeginRequestError> begin_request(user_id_t user_id, UsageLimits& usage_limits, std::chrono::system_clock::time_point time = std::chrono::system_clock::now());
+    std::expected<request_id_t, BeginRequestError> begin_request(user_id_t user_id, UsageLimits& usage_limits, std::string_view provider, std::string_view model, std::chrono::system_clock::time_point time = std::chrono::system_clock::now());
     void update_request(request_id_t id, int64_t cost_nanodollars);
     void end_request(request_id_t id, RequestState state, std::optional<int64_t> cost_nanodollars = {}, std::chrono::system_clock::time_point time = std::chrono::system_clock::now());
 } // namespace database

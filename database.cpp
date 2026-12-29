@@ -20,6 +20,8 @@ namespace database {
 
         // All times are in UNIX epoch milliseconds
 
+        sqlite::Transaction transaction(conn, sqlite::TRANSACTION_IMMEDIATE);
+
         conn.exec(R"(
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY,
@@ -49,7 +51,9 @@ namespace database {
                     )
                 ),
                 cost_nanodollars INTEGER
-                    CHECK (cost_nanodollars >= 0)
+                    CHECK (cost_nanodollars >= 0),
+                provider TEXT,
+                model TEXT
             );
         )");
 
@@ -57,6 +61,33 @@ namespace database {
             CREATE INDEX IF NOT EXISTS requests_user_started_at_idx
             ON requests(user_id, started_at);
         )");
+
+        sqlite::Statement version_stmt(conn, "PRAGMA user_version;");
+        sqlite::Int64 schema_version = std::get<0>(version_stmt.exec<sqlite::Int64>().at(0));
+        if (schema_version < 1) {
+            bool has_provider = false;
+            bool has_model = false;
+            sqlite::Statement columns_stmt(conn, "PRAGMA table_info(requests);");
+            for (const auto& row : columns_stmt.exec_generator<sqlite::Int64, std::string, std::string, sqlite::Int64, std::optional<std::string>, sqlite::Int64>()) {
+                const std::string& column_name = std::get<1>(row);
+                if (column_name == "provider") {
+                    has_provider = true;
+                } else if (column_name == "model") {
+                    has_model = true;
+                }
+                if (has_provider && has_model) break;
+            }
+
+            if (!has_provider) {
+                conn.exec("ALTER TABLE requests ADD COLUMN provider TEXT;");
+            }
+            if (!has_model) {
+                conn.exec("ALTER TABLE requests ADD COLUMN model TEXT;");
+            }
+            conn.exec("PRAGMA user_version = 1;");
+        }
+
+        transaction.commit();
     }
 
     static std::string bytes_to_hex(const unsigned char* data, size_t size) {
@@ -336,7 +367,7 @@ namespace database {
         return true;
     }
 
-    std::expected<request_id_t, BeginRequestError> begin_request(user_id_t user_id, UsageLimits& usage_limits, std::chrono::system_clock::time_point time) {
+    std::expected<request_id_t, BeginRequestError> begin_request(user_id_t user_id, UsageLimits& usage_limits, std::string_view provider, std::string_view model, std::chrono::system_clock::time_point time) {
         sqlite::Transaction transaction(conn, sqlite::TRANSACTION_IMMEDIATE);
 
         std::optional<UsageLimits> current_usage_limits = get_usage_limits(user_id);
@@ -422,17 +453,23 @@ namespace database {
                 INSERT INTO requests (
                     user_id,
                     started_at,
-                    state)
+                    state,
+                    provider,
+                    model)
                 VALUES (
                     ?,
                     ?,
-                    'in_flight'
+                    'in_flight',
+                    ?,
+                    ?
                 )
                 RETURNING id;
             )");
 
             stmt.bind((sqlite::Int64) user_id, 1);
             stmt.bind(to_unix_ms(time), 2);
+            stmt.bind(provider, 3);
+            stmt.bind(model, 4);
 
             auto row = stmt.exec<sqlite::Int64>().at(0);
             transaction.commit();
