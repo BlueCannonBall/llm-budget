@@ -48,10 +48,10 @@ enum BeginRequestError {
 namespace database {
     void init();
 
-    user_id_t make_user(pn::StringView name, int64_t five_hour_limit_nanodollars, int64_t weekly_limit_nanodollars, std::string& api_key);
+    user_id_t make_user(std::string_view name, int64_t five_hour_limit_nanodollars, int64_t weekly_limit_nanodollars, std::string& api_key);
     std::optional<User> get_user(user_id_t id);
     std::optional<User> get_user_by_api_key(pn::StringView api_key);
-    std::optional<User> get_user_by_name(pn::StringView name);
+    std::optional<User> get_user_by_name(std::string_view name);
     std::vector<User> list_users();
     std::optional<UsageLimits> get_usage_limits(user_id_t id);
     std::optional<UserUsage> get_user_usage(user_id_t id, std::chrono::system_clock::time_point time = std::chrono::system_clock::now());

@@ -123,7 +123,7 @@ namespace database {
         return std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count();
     }
 
-    static pn::StringView request_state_to_string(RequestState state) {
+    static std::string_view request_state_to_string(RequestState state) {
         switch (state) {
         case REQUEST_STATE_IN_FLIGHT: return "in_flight";
         case REQUEST_STATE_COMPLETED: return "completed";
@@ -166,7 +166,7 @@ namespace database {
         };
     }
 
-    user_id_t make_user(pn::StringView name, int64_t five_hour_limit_nanodollars, int64_t weekly_limit_nanodollars, std::string& api_key) {
+    user_id_t make_user(std::string_view name, int64_t five_hour_limit_nanodollars, int64_t weekly_limit_nanodollars, std::string& api_key) {
         thread_local sqlite::Statement stmt(conn, R"(
             INSERT INTO users (
                 name,
@@ -239,7 +239,7 @@ namespace database {
         return user_from_row(rows.front());
     }
 
-    std::optional<User> get_user_by_name(pn::StringView name) {
+    std::optional<User> get_user_by_name(std::string_view name) {
         thread_local sqlite::Statement stmt(conn, R"(
             SELECT
                 id,

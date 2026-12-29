@@ -97,7 +97,7 @@ static void print_window_usage(std::string_view name, int64_t cost_nanodollars, 
               << ' ' << std::put_time(&calendar_time, "%Z %z") << '\n';
 }
 
-static User find_user(pn::StringView name) {
+static User find_user(std::string_view name) {
     auto user = database::get_user_by_name(name);
     if (!user) throw std::invalid_argument("User not found: " + std::string(name));
 
