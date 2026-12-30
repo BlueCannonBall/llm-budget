@@ -29,13 +29,20 @@ int main() {
     assert(!providers::resolve(provider_set, "unknown/model", model));
     assert(!providers::resolve(provider_set, "opencode-go/", model));
 
-    pw::Headers inbound_headers {{"anthropic-beta", "test-beta"}, {"X-Min-Discount", "30"}};
+    pw::Headers inbound_headers {
+        {"anthropic-beta", "test-beta"},
+        {"X-Min-Discount", "30"},
+        {"X-SI-Route-Objective", "latency"},
+        {"X-SI-Route-Tolerance-Pct", "20"},
+    };
     pw::Headers outbound_headers;
     SJSON::JSObject body {{"stream", true}, {"service_tier", "flex"}};
     assert(go->prepare_req(PROTOCOL_CHAT_COMPLETIONS, inbound_headers, outbound_headers, body));
     assert(outbound_headers.at("Authorization") == "Bearer test-go");
     assert(outbound_headers.at("User-Agent") == "llm-budget/1.0");
     assert(!outbound_headers.count("X-Min-Discount"));
+    assert(!outbound_headers.count("X-SI-Route-Objective"));
+    assert(!outbound_headers.count("X-SI-Route-Tolerance-Pct"));
     assert(body.at("service_tier").string() == "flex");
     assert(body.at("stream_options").object().at("include_usage").boolean());
 
@@ -45,6 +52,8 @@ int main() {
     assert(outbound_headers.at("x-api-key") == "test-surplus");
     assert(outbound_headers.at("anthropic-beta") == "test-beta");
     assert(outbound_headers.at("X-Min-Discount") == "30");
+    assert(outbound_headers.at("X-SI-Route-Objective") == "latency");
+    assert(outbound_headers.at("X-SI-Route-Tolerance-Pct") == "20");
 
     SJSON::JSObject go_usage {
         {"cost", 0.0},

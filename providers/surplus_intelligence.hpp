@@ -28,8 +28,10 @@ namespace providers {
                 return result;
             }
 
-            if (auto min_discount_it = inbound_headers.find("X-Min-Discount"); min_discount_it != inbound_headers.end()) {
-                outbound_headers["X-Min-Discount"] = min_discount_it->second;
+            for (const auto* header : {"X-Min-Discount", "X-SI-Route-Objective", "X-SI-Route-Tolerance-Pct"}) {
+                if (auto header_it = inbound_headers.find(header); header_it != inbound_headers.end()) {
+                    outbound_headers[header_it->first] = header_it->second;
+                }
             }
 
             return {};

@@ -89,9 +89,10 @@ Request preparation:
 - Go requests preserve the caller's `User-Agent` (default `llm-budget/1.0`) and
   forward `x-opencode-session`, `X-Claude-Code-Session-Id`, `session-id`, and
   `thread-id` when present.
-- Surplus Intelligence forwards the caller's `X-Min-Discount` header when
-  present, and otherwise uses the same request routes without rewriting model
-  IDs or cache/TTL fields.
+- Surplus Intelligence forwards the caller's `X-Min-Discount`,
+  `X-SI-Route-Objective`, and `X-SI-Route-Tolerance-Pct` headers when present,
+  and otherwise uses the same request routes without rewriting model IDs or
+  cache/TTL fields.
 
 ## Usage accounting
 
