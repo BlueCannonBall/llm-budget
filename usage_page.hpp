@@ -54,15 +54,15 @@ inline UsagePageAssets load_usage_page_assets() {
 }
 
 inline pw::Response make_usage_asset_resp(pw::Request& req, std::string_view content, std::string_view content_type) {
-    if (req.method != "GET") return pw::Response::make_basic(405, {{"Allow", "GET"}});
+    if (req.method != "GET") return pw::Response::make_basic(405, {{"Allow", {"GET"}}});
 
     return pw::Response(
         200,
         std::vector<char>(content.begin(), content.end()),
         {
-            {"Content-Type", std::string(content_type)},
-            {"Cache-Control", "no-cache"},
-            {"X-Content-Type-Options", "nosniff"},
+            {"Content-Type", {std::string(content_type)}},
+            {"Cache-Control", {"no-cache"}},
+            {"X-Content-Type-Options", {"nosniff"}},
         });
 }
 
@@ -77,11 +77,11 @@ inline pw::Response make_usage_page_resp(const UsagePageAssets& assets, uint16_t
         status_code,
         std::move(body),
         {
-            {"Content-Type", "text/html; charset=utf-8"},
-            {"Cache-Control", "no-store"},
-            {"Referrer-Policy", "no-referrer"},
-            {"Content-Security-Policy", "default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"},
-            {"X-Content-Type-Options", "nosniff"},
+            {"Content-Type", {"text/html; charset=utf-8"}},
+            {"Cache-Control", {"no-store"}},
+            {"Referrer-Policy", {"no-referrer"}},
+            {"Content-Security-Policy", {"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"}},
+            {"X-Content-Type-Options", {"nosniff"}},
         });
 }
 
@@ -122,11 +122,11 @@ inline pw::Response handle_usage_req(const UsagePageAssets& assets, pw::Request&
     if (req.method == "GET") return make_usage_page_resp(assets, 200);
     if (req.method != "POST") {
         auto resp = make_usage_page_resp(assets, 405);
-        resp.headers["Allow"] = "GET, POST";
+        resp.headers["Allow"] = {"GET, POST"};
         return resp;
     }
 
-    if (auto content_type_it = req.headers.find("Content-Type"); content_type_it == req.headers.end() || !pw::string::to_lower_copy(content_type_it->second).starts_with("application/x-www-form-urlencoded")) {
+    if (auto content_type_it = req.headers.find("Content-Type"); content_type_it == req.headers.end() || !pw::string::to_lower_copy(content_type_it->second.front()).starts_with("application/x-www-form-urlencoded")) {
         return make_usage_page_resp(assets, 400, "<p>Expected a form submission.</p>");
     }
 

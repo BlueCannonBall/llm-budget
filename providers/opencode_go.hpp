@@ -102,7 +102,7 @@ namespace providers {
             if (auto user_agent_it = inbound_headers.find("User-Agent"); user_agent_it != inbound_headers.end() && !user_agent_it->second.empty()) {
                 outbound_headers["User-Agent"] = user_agent_it->second;
             } else {
-                outbound_headers["User-Agent"] = "llm-budget/1.0";
+                outbound_headers["User-Agent"] = {"llm-budget/1.0"};
             }
 
             for (const auto* header : {"x-opencode-session", "X-Claude-Code-Session-Id", "session-id", "thread-id"}) {

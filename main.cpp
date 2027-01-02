@@ -82,7 +82,7 @@ void record_request_cost(
 pw::Response make_basic_resp(uint16_t status_code, pw::Headers headers = {}) {
     pw::Response resp(status_code, pw::status_code_to_reason_phrase(status_code), std::move(headers));
     if (!resp.headers.count("Content-Type")) {
-        resp.headers["Content-Type"] = "text/plain";
+        resp.headers["Content-Type"] = {"text/plain"};
     }
     return resp;
 }
@@ -90,7 +90,7 @@ pw::Response make_basic_resp(uint16_t status_code, pw::Headers headers = {}) {
 pw::Response make_basic_resp(uint16_t status_code, const std::string& what, pw::Headers headers = {}) {
     pw::Response resp(status_code, pw::status_code_to_reason_phrase(status_code) + ": " + what, std::move(headers));
     if (!resp.headers.count("Content-Type")) {
-        resp.headers["Content-Type"] = "text/plain";
+        resp.headers["Content-Type"] = {"text/plain"};
     }
     return resp;
 }
@@ -114,7 +114,7 @@ auto logged_route(F func) {
 
 void send_basic_resp(Channel<Message>& channel, uint16_t status_code, pw::Headers headers = {}) {
     if (!headers.count("Content-Type")) {
-        headers["Content-Type"] = "text/plain";
+        headers["Content-Type"] = {"text/plain"};
     }
     channel.send(HeadMessage {status_code, std::move(headers)});
 
@@ -125,7 +125,7 @@ void send_basic_resp(Channel<Message>& channel, uint16_t status_code, pw::Header
 
 void send_basic_resp(Channel<Message>& channel, uint16_t status_code, const std::string& what, pw::Headers headers = {}) {
     if (!headers.count("Content-Type")) {
-        headers["Content-Type"] = "text/plain";
+        headers["Content-Type"] = {"text/plain"};
     }
     channel.send(HeadMessage {status_code, std::move(headers)});
 
@@ -171,7 +171,7 @@ void send_usage_error_resp(Channel<Message>& channel, BeginRequestError error, c
     auto retry_delay = std::chrono::ceil<std::chrono::seconds>(reset_at - std::chrono::system_clock::now());
     auto retry_after_seconds = std::max<int64_t>(1, retry_delay.count());
     auto reset_at_seconds = std::chrono::ceil<std::chrono::seconds>(reset_at);
-    send_basic_resp(channel, 429, std::format("{} limit exhausted. Reset at: {}", exhausted_limits, pw::build_date(std::chrono::system_clock::to_time_t(reset_at_seconds))), {{"Retry-After", std::to_string(retry_after_seconds)}});
+    send_basic_resp(channel, 429, std::format("{} limit exhausted. Reset at: {}", exhausted_limits, pw::build_date(std::chrono::system_clock::to_time_t(reset_at_seconds))), {{"Retry-After", {std::to_string(retry_after_seconds)}}});
 }
 
 // Streaming proxy resp transport and usage parsing.
@@ -237,7 +237,7 @@ void configure_resp_receiver(
 
             if (!sent_head) {
                 if (auto content_type_it = inbound_resp.headers.find("Content-Type"); content_type_it != inbound_resp.headers.end()) {
-                    content_type = pw::string::to_lower_copy(content_type_it->second);
+                    content_type = pw::string::to_lower_copy(content_type_it->second.front());
                 }
                 if (!content_type.contains("application/json") && !content_type.contains("text/event-stream")) {
                     SPDLOG_WARN("Inbound usage parsing skipped: unrecognized Content-Type (status={} content_type={})",
@@ -347,12 +347,12 @@ int main(int argc, char** argv) {
             pw::Route {
                 logged_route([&provider_set, protocol](pw::Connection&, pw::Request& inbound_req) {
                     if (inbound_req.method != "POST") {
-                        return make_basic_resp(405, {{"Allow", "POST"}});
+                        return make_basic_resp(405, {{"Allow", {"POST"}}});
                     }
 
                     std::optional<User> user;
                     if (auto authorization_it = inbound_req.headers.find("Authorization"); authorization_it != inbound_req.headers.end()) {
-                        auto authorization_split = pw::string::split_and_trim(authorization_it->second, ' ');
+                        auto authorization_split = pw::string::split_and_trim(authorization_it->second.front(), ' ');
                         if (authorization_split.size() != 2 || !pw::string::iequals(authorization_split.front(), "Bearer")) {
                             return make_basic_resp(401);
                         }
@@ -364,7 +364,7 @@ int main(int argc, char** argv) {
                         return make_basic_resp(401);
                     }
 
-                    pw::Headers outbound_req_headers = {{"Content-Type", "application/json"}};
+                    pw::Headers outbound_req_headers = {{"Content-Type", {"application/json"}}};
 
                     SJSON::JSObject req_body;
                     try {
@@ -532,12 +532,12 @@ int main(int argc, char** argv) {
         pw::Route {
             logged_route([&provider_set](pw::Connection&, pw::Request& inbound_req) {
                 if (inbound_req.method != "POST") {
-                    return make_basic_resp(405, {{"Allow", "POST"}});
+                    return make_basic_resp(405, {{"Allow", {"POST"}}});
                 }
 
                 std::optional<User> user;
                 if (auto api_key_it = inbound_req.headers.find("x-goog-api-key"); api_key_it != inbound_req.headers.end()) {
-                    if (!(user = database::get_user_by_api_key(api_key_it->second))) {
+                    if (!(user = database::get_user_by_api_key(api_key_it->second.front()))) {
                         return make_basic_resp(401);
                     }
                 } else if (auto query_key_it = inbound_req.query_parameters->find("key");
@@ -583,7 +583,7 @@ int main(int argc, char** argv) {
                     return make_basic_resp(503, "Provider is not configured");
                 }
 
-                pw::Headers outbound_req_headers = {{"Content-Type", "application/json"}};
+                pw::Headers outbound_req_headers = {{"Content-Type", {"application/json"}}};
 
                 SJSON::JSObject req_body;
                 try {
@@ -718,12 +718,12 @@ int main(int argc, char** argv) {
         pw::Route {
             logged_route([&provider_set](pw::Connection&, pw::Request& inbound_req) {
                 if (inbound_req.method != "POST") {
-                    return make_basic_resp(405, {{"Allow", "POST"}});
+                    return make_basic_resp(405, {{"Allow", {"POST"}}});
                 }
 
                 std::optional<User> user;
                 if (auto authorization_it = inbound_req.headers.find("Authorization"); authorization_it != inbound_req.headers.end()) {
-                    auto authorization_split = pw::string::split_and_trim(authorization_it->second, ' ');
+                    auto authorization_split = pw::string::split_and_trim(authorization_it->second.front(), ' ');
                     if (authorization_split.size() != 2 || !pw::string::iequals(authorization_split.front(), "Bearer")) {
                         return make_basic_resp(401);
                     }
@@ -732,14 +732,14 @@ int main(int argc, char** argv) {
                         return make_basic_resp(401);
                     }
                 } else if (auto api_key_it = inbound_req.headers.find("x-api-key"); api_key_it != inbound_req.headers.end()) {
-                    if (!(user = database::get_user_by_api_key(api_key_it->second))) {
+                    if (!(user = database::get_user_by_api_key(api_key_it->second.front()))) {
                         return make_basic_resp(401);
                     }
                 } else {
                     return make_basic_resp(401);
                 }
 
-                pw::Headers outbound_req_headers = {{"Content-Type", "application/json"}};
+                pw::Headers outbound_req_headers = {{"Content-Type", {"application/json"}}};
 
                 SJSON::JSObject req_body;
                 try {
